@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum HUDState {
-    case recording(level: Double, elapsed: Double)
+    case recording(level: Double, elapsed: Double, keyRejected: Bool = false)
     case working(String)
     case toast(String)
     case error(String)
@@ -14,7 +14,7 @@ struct HUDContent: View {
     var body: some View {
         HStack(spacing: 10) {
             switch state {
-            case let .recording(level, elapsed):
+            case let .recording(level, elapsed, keyRejected):
                 Image(systemName: "mic.fill").foregroundStyle(.red)
                 HStack(alignment: .center, spacing: 3) {
                     ForEach(0..<12) { index in
@@ -24,6 +24,7 @@ struct HUDContent: View {
                 }
                 Text(String(format: "%d:%02d", Int(elapsed) / 60, Int(elapsed) % 60))
                     .monospacedDigit().foregroundStyle(.secondary)
+                if keyRejected { Text("Transcription key rejected").foregroundStyle(.orange) }
             case let .working(label):
                 ProgressView().controlSize(.small)
                 Text(label)

@@ -29,3 +29,13 @@ import StenoCore
     #expect(throws: SettingsError.self) { try store.save(original) }
     #expect(try Data(contentsOf: file) == future)
 }
+
+@Test func fallbackDistinguishesOlderFilesFromExplicitlyDisabled() throws {
+    let decoder = JSONDecoder()
+    let old = try decoder.decode(TranscriptionSettings.self, from: Data("{}".utf8))
+    #expect(old.fallback == TranscriptionSettings.defaultFallback && old.hedgeDelaySeconds == 3)
+    let disabled = try decoder.decode(TranscriptionSettings.self, from: Data(#"{"fallback":null}"#.utf8))
+    #expect(disabled.fallback == nil)
+    let saved = try JSONEncoder().encode(disabled)
+    #expect(try decoder.decode(TranscriptionSettings.self, from: saved) == disabled)
+}

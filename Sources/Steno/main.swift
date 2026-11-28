@@ -90,13 +90,43 @@ do {
         try await model.secrets.setKey(key, for: provider.id)
         print("Key stored")
     } else if args.first == "--transcribe-file" {
-        let style: FormattingStyle
-        if args.count == 2 { style = .plain }
-        else if args.count == 4, args[2] == "--style", let value = FormattingStyle(rawValue: args[3]) { style = value }
-        else { fail("Usage: --transcribe-file <path> [--style plain|terminal|markdown]") }
+        let usage = "Usage: --transcribe-file <path> [--style plain|terminal|markdown] [--probe-lead <seconds>]"
+        guard args.count >= 2, args.count.isMultiple(of: 2) else { fail(usage) }
+        var style = FormattingStyle.plain
+        var lead: Double?
+        for index in stride(from: 2, to: args.count, by: 2) {
+            let value = args[index + 1]
+            switch args[index] {
+            case "--style":
+                guard let parsed = FormattingStyle(rawValue: value) else { fail(usage) }
+                style = parsed
+            case "--probe-lead":
+                guard let parsed = Double(value), (0...600).contains(parsed) else { fail(usage) }
+                lead = parsed
+            default: fail(usage)
+            }
+        }
         let model = try AppModel()
-        let reply = try await model.transcribe(file: URL(filePath: args[1]))
-        print("Transcript: \(reply.text)\nTranscription time: \(String(format: "%.2f s", reply.seconds))")
+        let pipeline = model.transcriptionPipeline
+        let probe = RecordingProbe()
+        defer { probe.cancel() }
+        if let lead {
+            probe.begin(pipeline) { print("Probe: transcription key rejected") }
+            try await Task.sleep(for: .seconds(lead))
+        }
+        let outcome = lead == nil ? ProbeOutcome.answered : probe.outcome
+        if lead != nil {
+            switch outcome {
+            case .answered: print("Probe: answered")
+            case .pending: print("Probe: pending")
+            case .failed(let error): print("Probe failed: \(error.localizedDescription)")
+            }
+        }
+        let timed = try await pipeline.transcribe(file: URL(filePath: args[1]), probe: outcome)
+        let reply = timed.reply
+        if let reason = reply.fallbackStart { print("Fallback started: \(reason)") }
+        print("Answered by: \(reply.model.providerID) / \(reply.model.model)")
+        print("Transcript: \(reply.text)\nTranscription time: \(String(format: "%.2f s", timed.seconds))")
         let start = ContinuousClock.now
         let corrected = model.correct(reply.text)
         let duration = start.duration(to: .now)

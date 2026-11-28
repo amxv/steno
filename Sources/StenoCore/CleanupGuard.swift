@@ -3,6 +3,8 @@ import Foundation
 public struct CleanupResult: Sendable {
     public let text: String
     public let skippedReason: String?
+    public enum Outcome: String, Sendable { case completed, guardRejected, providerError, timeout }
+    public let outcome: Outcome
 }
 
 public enum CleanupGuard {
@@ -20,13 +22,14 @@ public enum CleanupGuard {
             let candidate = try await operation().trimmingCharacters(in: .whitespacesAndNewlines)
             try Task.checkCancellation()
             guard accepts(candidate, for: input) else {
-                return CleanupResult(text: input, skippedReason: "The cleanup response failed the text checks.")
+                return CleanupResult(text: input, skippedReason: "The cleanup response failed the text checks.", outcome: .guardRejected)
             }
-            return CleanupResult(text: candidate, skippedReason: nil)
+            return CleanupResult(text: candidate, skippedReason: nil, outcome: .completed)
         } catch is CancellationError { throw CancellationError() }
         catch {
             try Task.checkCancellation()
-            return CleanupResult(text: input, skippedReason: error.localizedDescription)
+            return CleanupResult(text: input, skippedReason: error.localizedDescription,
+                                 outcome: (error as? ProviderError) == .timeout ? .timeout : .providerError)
         }
     }
 }

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionTimer: Timer?
     private var eventTap: EventTapMonitor?
     private var toggleItem: NSMenuItem?
+    private var retryItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
     private var settingsWindow: NSWindow?
@@ -53,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.delegate = self
         toggleItem = menu.addItem(withTitle: "Start Dictation", action: #selector(toggleDictation), keyEquivalent: "")
         toggleItem?.target = self
+        retryItem = menu.addItem(withTitle: "Retry Last Recording", action: #selector(retryDictation), keyEquivalent: "")
+        retryItem?.target = self
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
         microphoneItem?.target = self
         menu.addItem(.separator())
@@ -77,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         permissionTimer?.invalidate()
         eventTap?.stop()
-        dictation.cancel()
+        dictation.quit()
     }
 
     private func refreshPermissions() {
@@ -118,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleDictation() { dictation.toggle() }
+    @objc private func retryDictation() { dictation.retry() }
 
     @objc private func openMicrophoneSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
@@ -126,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshDictationMenu() {
         let state = dictation.session.state
         let active = state != .idle
+        retryItem?.isHidden = active || dictation.session.recordingForRetry == nil
         toggleItem?.title = active ? "Stop Dictation" : "Start Dictation"
         toggleItem?.action = [.transcribing, .cleaning, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
         statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",

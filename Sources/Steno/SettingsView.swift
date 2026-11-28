@@ -64,6 +64,7 @@ struct SettingsView: View {
                         .disabled(testing)
                     if !result.isEmpty { Text(result).textSelection(.enabled) }
                 }
+                FallbackSettingsSection(app: app)
                 CleanupSettingsSection(app: app, commitKey: commitKey)
             }
             .formStyle(.grouped)
@@ -107,13 +108,12 @@ struct SettingsView: View {
         testing = true
         defer { testing = false }
         guard saveModel(), await commitKey() else { return }
-        guard let file = Bundle.main.url(forResource: "transcription-test", withExtension: "m4a") else {
-            result = "The bundled test recording is missing."
-            return
-        }
         do {
-            let reply = try await app.transcribe(file: file)
-            result = "\(reply.text) (\(String(format: "%.2f s", reply.seconds)))"
+            let pipeline = app.transcriptionPipeline
+            let audio = try Data(contentsOf: TranscriptionPipeline.testClip())
+            let start = ContinuousClock.now
+            let text = try await pipeline.request(pipeline.settings.transcription.primary, audio: audio)
+            result = "\(text) (\(String(format: "%.2f s", start.duration(to: .now).secondsValue)))"
         } catch { result = error.localizedDescription }
     }
 }

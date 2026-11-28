@@ -14,7 +14,7 @@ public struct DictationSession {
         case idle, preparing, recording, stopping, transcribing, cleaning, delivering
     }
     public enum Event {
-        case toggle, ready, cancel, limitReached, deviceChanged
+        case toggle, ready, cancel, retry, limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
         case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
         case delivered(pastePosted: Bool), failure(String)
@@ -24,6 +24,7 @@ public struct DictationSession {
         case transcribe(RecordedAudio), clean(String), deliver(String), toast(String), error(String)
     }
     public private(set) var state = State.idle
+    public private(set) var recordingForRetry: RecordedAudio?
     private var cleanupSkipped = false
     public init() {}
 
@@ -34,16 +35,24 @@ public struct DictationSession {
             state = .preparing
             return [.prepare]
         case (.preparing, .ready):
+            recordingForRetry = nil
             state = .recording
             return [.startRecording]
+        case (.idle, .retry):
+            guard let audio = recordingForRetry else { return [] }
+            cleanupSkipped = false
+            state = .transcribing
+            return [.transcribe(audio)]
         case (.recording, .toggle), (.recording, .limitReached), (.recording, .deviceChanged):
             state = .stopping
             return [.stopRecording]
         case (.stopping, .recordingFinished(let audio)):
             guard audio.duration >= 0.3 else { state = .idle; return [.reset] }
+            recordingForRetry = audio
             state = .transcribing
             return [.transcribe(audio)]
         case (.transcribing, .transcribed(let text, let cleanupEnabled)):
+            recordingForRetry = nil
             guard !text.isEmpty else { state = .idle; return [.reset, .toast("Didn't catch that")] }
             if cleanupEnabled {
                 state = .cleaning
@@ -66,6 +75,7 @@ public struct DictationSession {
         case (.idle, _):
             return []
         case (_, .cancel), (.preparing, .toggle):
+            if state != .preparing { recordingForRetry = nil }
             state = .idle
             return [.reset]
         case (_, .failure(let message)):

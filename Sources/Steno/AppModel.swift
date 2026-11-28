@@ -38,17 +38,8 @@ final class AppModel: ObservableObject {
         settings = next
     }
 
-    func transcribe(file: URL) async throws -> (text: String, seconds: Double) {
-        let config = settings.transcription
-        let provider = try settings.provider(id: config.providerID)
-        guard let key = try await secrets.key(for: provider.id) else { throw KeyError.missing }
-        let session = await sessions.session(for: provider.id)
-        let audio = try Data(contentsOf: file, options: .mappedIfSafe)
-        let start = ContinuousClock.now
-        let text = try await TranscriptionClient(session: session)
-            .transcribe(audio: audio, provider: provider, apiKey: key, model: config.model, language: config.language)
-        let elapsed = start.duration(to: .now).components
-        return (text, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+    var transcriptionPipeline: TranscriptionPipeline {
+        TranscriptionPipeline(settings: settings, sessions: sessions, secrets: secrets)
     }
 
     func clean(_ text: String, target: CleanupTarget) async throws -> (result: CleanupResult, seconds: Double) {

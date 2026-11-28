@@ -22,11 +22,32 @@ public struct Provider: Codable, Identifiable, Sendable, Equatable {
     }
 }
 
+public struct TranscriptionModel: Codable, Sendable, Equatable {
+    public var providerID: String
+    public var model: String
+
+    public init(providerID: String, model: String) {
+        self.providerID = providerID
+        self.model = model
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        providerID = try fields.decodeIfPresent(String.self, forKey: .providerID) ?? Provider.deepInfra.id
+        model = try fields.decodeIfPresent(String.self, forKey: .model) ?? TranscriptionSettings.defaultFallback.model
+    }
+}
+
 public struct TranscriptionSettings: Codable, Sendable, Equatable {
+    private enum CodingKeys: String, CodingKey { case providerID, model, language, fallback, hedgeDelaySeconds }
     public static let knownModels = ["Qwen/Qwen3-ASR-1.7B", "Qwen/Qwen3-ASR-0.6B", "openai/whisper-large-v3-turbo"]
     public var providerID = Provider.deepInfra.id
     public var model = knownModels[0]
     public var language = "en"
+    public static let defaultFallback = TranscriptionModel(providerID: Provider.deepInfra.id, model: knownModels[2])
+    public var fallback: TranscriptionModel? = defaultFallback
+    public var hedgeDelaySeconds = 3.0
+    public var primary: TranscriptionModel { .init(providerID: providerID, model: model) }
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -34,6 +55,17 @@ public struct TranscriptionSettings: Codable, Sendable, Equatable {
         providerID = try fields.decodeIfPresent(String.self, forKey: .providerID) ?? providerID
         model = try fields.decodeIfPresent(String.self, forKey: .model) ?? model
         language = try fields.decodeIfPresent(String.self, forKey: .language) ?? language
+        if fields.contains(.fallback) { fallback = try fields.decodeIfPresent(TranscriptionModel.self, forKey: .fallback) }
+        hedgeDelaySeconds = try fields.decodeIfPresent(Double.self, forKey: .hedgeDelaySeconds) ?? hedgeDelaySeconds
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(providerID, forKey: .providerID)
+        try fields.encode(model, forKey: .model)
+        try fields.encode(language, forKey: .language)
+        try fields.encode(fallback, forKey: .fallback)
+        try fields.encode(hedgeDelaySeconds, forKey: .hedgeDelaySeconds)
     }
 }
 

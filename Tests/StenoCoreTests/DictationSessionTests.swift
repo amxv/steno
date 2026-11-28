@@ -73,6 +73,26 @@ private func transcribing() -> DictationSession {
     }
 }
 
+@Test func failedRecordingCanBeRetriedUntilTranscribedOrReplaced() {
+    let audio = RecordedAudio(file: file, duration: 0.3)
+    var session = transcribing()
+    _ = session.handle(.failure("Offline"))
+    #expect(session.recordingForRetry == audio)
+    #expect(session.handle(.retry) == [.transcribe(audio)])
+    #expect(session.state == .transcribing)
+    _ = session.handle(.failure("Offline again"))
+
+    var retry = session
+    #expect(retry.handle(.retry) == [.transcribe(audio)])
+    _ = retry.handle(.transcribed("hello", cleanupEnabled: false))
+    #expect(retry.recordingForRetry == nil)
+
+    _ = session.handle(.toggle)
+    #expect(session.recordingForRetry == audio)
+    _ = session.handle(.ready)
+    #expect(session.recordingForRetry == nil)
+}
+
 @Test func cancelHandlesEveryStateAndDropsLateResults() {
     var idle = DictationSession()
     #expect(idle.handle(.cancel).isEmpty)
