@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## [0.2.0](https://github.com/amxv/steno/releases/tag/v0.2.0) - 2026-11-28
 
 ### Added
