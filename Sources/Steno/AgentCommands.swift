@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import StenoCore
 
@@ -10,8 +11,9 @@ enum AgentCommands {
       steno captures list [--limit <n>] [--json]
       steno captures show [latest|<id>] [--json]
       steno captures rerun [latest|<id>] [--model <id>] [--json]
-      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--json] < transcript.txt
+      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>] [--json] < transcript.txt
       steno models [--json]
+      steno screen-context [--app <name>] [--image <path>] [--json]
       steno dictionary list [--json]
       steno dictionary add <term> [--sounds-like <phrase>]... [--json]
       steno dictionary remove <term> [--sounds-like <phrase>]...
@@ -35,7 +37,8 @@ enum AgentCommands {
 
     /// Runs `args` when it names an agent command. Returns false for any other command.
     static func run(_ args: [String]) async throws -> Bool {
-        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "models"].contains(group) else { return false }
+        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "models", "screen-context"].contains(group)
+        else { return false }
         let options = try Options(Array(args.dropFirst()))
         switch (group, options.positional.first) {
         case ("captures", "list"):
@@ -60,22 +63,27 @@ enum AgentCommands {
             let record = capture.record
             guard !record.rawTranscript.isEmpty else { throw Failure.noTranscript(record.id) }
             let target = CleanupTarget(name: record.targetApp, style: record.formattingStyle)
-            let rerun = try await clean(record.rawTranscript, target: target, choice: try choice(options))
+            // The stored screen terms go back in; the screenshot was never kept.
+            let rerun = try await clean(record.rawTranscript, target: target, choice: try choice(options),
+                                        screenTerms: record.screenTerms ?? [])
             if options.json {
                 try printJSON(RerunJSON(id: record.id, rawTranscript: record.rawTranscript, previous: .init(record), current: rerun))
             } else {
                 print(describe(rerun, raw: record.rawTranscript, stored: record))
             }
         case ("cleanup", nil):
-            try options.expect(positional: 0, flags: ["--style", "--app", "--model", "--json"])
+            try options.expect(positional: 0, flags: ["--style", "--app", "--model", "--screen-terms", "--json"])
             let style = try options.value("--style").map { value -> FormattingStyle in
                 guard let style = FormattingStyle(rawValue: value) else { throw Failure.usage }
                 return style
             } ?? .plain
             guard let text = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { throw Failure.emptyInput }
+            let terms = try options.value("--screen-terms").map {
+                $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            } ?? []
             let rerun = try await clean(text, target: CleanupTarget(name: try options.value("--app") ?? "Notes", style: style),
-                                        choice: try choice(options))
+                                        choice: try choice(options), screenTerms: terms)
             if options.json { try printJSON(rerun) } else { print(describe(rerun, raw: text, stored: nil)) }
         case ("models", nil):
             try options.expect(positional: 0, flags: ["--json"])
@@ -110,11 +118,45 @@ enum AgentCommands {
             try dictionary.update { removed = try DictionaryEdit.remove(term: term, soundsLike: aliases, from: &$0) }
             guard let removed else { return true }
             print(aliases.isEmpty ? "Removed \(removed.term)" : "Removed \(aliases.joined(separator: ", ")) from \(removed.term)")
+        case ("screen-context", nil):
+            try options.expect(positional: 0, flags: ["--app", "--image", "--json"])
+            try await screenContext(options)
         case ("credits", _):
             try await credits(options)
         default: throw Failure.usage
         }
         return true
+    }
+
+    /// What a dictation into the named app, or the frontmost one, would send as screen
+    /// context. `--image` writes the screenshot; nothing is uploaded.
+    private static func screenContext(_ options: Options) async throws {
+        // ScreenCaptureKit needs the window server connection the app sets up at launch.
+        _ = NSApplication.shared
+        let app: NSRunningApplication?
+        if let name = try options.value("--app") {
+            app = NSWorkspace.shared.runningApplications.first { $0.localizedName?.caseInsensitiveCompare(name) == .orderedSame }
+            guard app != nil else { throw Failure.unknownApp(name) }
+        } else {
+            app = NSWorkspace.shared.frontmostApplication
+        }
+        let start = ContinuousClock.now
+        let context = await ScreenContextCapture.capture(app)
+        let seconds = start.duration(to: .now).secondsValue
+        if let path = try options.value("--image"), let image = context?.image {
+            try image.write(to: URL(filePath: path))
+        }
+        let json = ScreenContextJSON(app: app?.localizedName ?? "", seconds: seconds, terms: context?.terms ?? [],
+                                     screenshotWidth: context?.image == nil ? nil : context?.imageWidth,
+                                     screenshotHeight: context?.image == nil ? nil : context?.imageHeight,
+                                     screenshotBytes: context?.image?.count)
+        if options.json { try printJSON(json) } else {
+            let shot = json.screenshotWidth.map { "\($0)x\(json.screenshotHeight ?? 0) JPEG, \(json.screenshotBytes ?? 0) bytes" }
+                ?? "none (needs Screen Recording)"
+            print("app: \(json.app)" + String(format: ", read in %.2f s", seconds))
+            print("screenshot: \(shot)")
+            print("screen terms (\(json.terms.count)): \(json.terms.joined(separator: ", "))")
+        }
     }
 
     private static func choice(_ options: Options) throws -> ModelCatalog.CleanupChoice? {
@@ -125,13 +167,15 @@ enum AgentCommands {
 
     /// The current dictionary and cleanup prompt on `raw`, as a dictation would run them now,
     /// with the saved cleanup model or `choice`. `STENO_PROVIDER_KEY` replaces the Keychain key.
-    private static func clean(_ raw: String, target: CleanupTarget,
-                              choice: ModelCatalog.CleanupChoice?) async throws -> RerunJSON.Current {
+    /// `screenTerms` stand in for screen context, without a screenshot.
+    private static func clean(_ raw: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice?,
+                              screenTerms: [String] = []) async throws -> RerunJSON.Current {
         let store = SettingsStore(file: dataDirectory.appending(path: "settings.json"))
         let override = ProcessInfo.processInfo.environment["STENO_PROVIDER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
         let model = try override.map { try AppModel(store: store, secrets: FixedSecretStore(key: $0)) } ?? AppModel(store: store)
         let corrected = model.correct(raw)
-        let reply = try await model.clean(corrected, target: target, choice: choice)
+        let screen = screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: screenTerms)
+        let reply = try await model.clean(corrected, target: target, choice: choice, screen: screen)
         let config = reply.config
         return .init(dictionaryCorrected: corrected, cleaned: reply.result.text, outcome: reply.result.outcome.rawValue,
                      skippedReason: reply.result.skippedReason, rejectedOutput: reply.result.rejectedOutput,
@@ -174,6 +218,10 @@ enum AgentCommands {
                 + (r.cleanupSkippedReason.map { ", skipped: \($0)" } ?? ""),
             "delivery: \(r.delivery)", "vocabulary: \(r.vocabulary.map { $0.joined(separator: ", ") } ?? "\(r.vocabularyTerms) terms")"
         ]
+        if let terms = r.screenTerms {
+            let shot = r.screenshotWidth.map { "\($0)x\(r.screenshotHeight ?? 0) JPEG, \(r.screenshotBytes ?? 0) bytes (not kept)" } ?? "none"
+            lines += ["screenshot: \(shot)", "screen terms: \(terms.isEmpty ? "none" : terms.joined(separator: ", "))"]
+        }
         if let error = r.transcriptionError { lines.append("transcription error: \(error)") }
         if let error = r.cleanupError { lines.append("cleanup error: \(error)") }
         lines += ["", "raw: \(r.rawTranscript)", "", "dictionary-corrected: \(r.dictionaryCorrected)", "",
@@ -201,13 +249,14 @@ enum AgentCommands {
     }
 
     enum Failure: LocalizedError {
-        case usage, emptyInput, noTranscript(String), unknownModel(String)
+        case usage, emptyInput, noTranscript(String), unknownModel(String), unknownApp(String)
         var errorDescription: String? {
             switch self {
             case .usage: AgentCommands.usage
             case .emptyInput: "Expected a transcript on stdin."
             case .noTranscript(let id): "Capture \(id) has no transcript to clean."
             case .unknownModel(let id): "No cleanup model \(id). Run `steno models` for the IDs."
+            case .unknownApp(let name): "No running app named \(name)."
             }
         }
     }

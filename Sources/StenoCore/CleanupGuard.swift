@@ -19,7 +19,7 @@ public struct CleanupResult: Sendable {
 public enum CleanupGuard {
     public static func accepts(_ output: String, for input: String) -> Bool {
         guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              output.range(of: #"</?transcript\b"#, options: [.regularExpression, .caseInsensitive]) == nil,
+              output.range(of: #"</?(?:transcript|screen_terms)\b"#, options: [.regularExpression, .caseInsensitive]) == nil,
               Double(output.count) <= Double(input.count) * 1.6 + 40 else { return false }
         let words = input.split(whereSeparator: \.isWhitespace).count
         return words < 40 || Double(output.split(whereSeparator: \.isWhitespace).count) >= 0.6 * Double(words)

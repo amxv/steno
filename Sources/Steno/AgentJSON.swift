@@ -91,3 +91,12 @@ struct FixedSecretStore: SecretStore {
     func key(for providerID: String) async throws -> String? { key }
     func setKey(_ key: String?, for providerID: String) async throws {}
 }
+
+struct ScreenContextJSON: Encodable {
+    let app: String
+    let seconds: Double
+    let terms: [String]
+    let screenshotWidth: Int?
+    let screenshotHeight: Int?
+    let screenshotBytes: Int?
+}

@@ -20,6 +20,9 @@ struct DeveloperCaptureDraft {
     var cleaned: CleanupResult?
     var cleanupError: String?
     var delivered: String?
+    /// The screen context cleanup received. The record keeps its terms and the
+    /// screenshot's size, never the screenshot.
+    var screen: ScreenContext?
 
     init(audio: RecordedAudio, transcription: TranscriptionSettings, reply: TranscriptionReply, corrected: String,
          cleanup: CleanupSettings, vocabulary: [String]) {
@@ -54,7 +57,9 @@ struct DeveloperCaptureDraft {
             cleanupSkippedReason: cleaned?.skippedReason, cleanupSeconds: timing?.cleanupSeconds ?? 0,
             cleaned: cleaned?.text, delivered: delivered, delivery: timing?.delivery ?? "unknown",
             transcriptionError: transcriptionError, vocabulary: vocabulary,
-            cleanupRejectedOutput: cleaned?.rejectedOutput, cleanupError: cleanupError)
+            cleanupRejectedOutput: cleaned?.rejectedOutput, cleanupError: cleanupError,
+            screenTerms: screen?.terms, screenshotWidth: screen?.image == nil ? nil : screen?.imageWidth,
+            screenshotHeight: screen?.image == nil ? nil : screen?.imageHeight, screenshotBytes: screen?.image?.count)
         let audio = audio
         let copy = reply == nil
         Task.detached(priority: .utility) {

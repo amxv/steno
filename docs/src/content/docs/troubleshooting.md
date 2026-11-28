@@ -11,7 +11,7 @@ category: Operations
 ~/.local/bin/steno.app/Contents/MacOS/steno --check
 ```
 
-The report includes signature type, Accessibility and Microphone status, fn system behavior, event-tap availability, login registration and whether each provider has a saved key. macOS can attribute a process launched from Terminal to its host. Use **Settings → Permissions** in the normally launched app to see steno's own grants.
+The report includes signature type, Accessibility, Microphone and Screen Recording status, fn system behavior, event-tap availability, login registration and whether each provider has a saved key. macOS can attribute a process launched from Terminal to its host. Use **Settings → Permissions** in the normally launched app to see steno's own grants.
 
 **Permissions stopped working after switching from a development build.** macOS uses the app's signature to identify it. Open **Settings → Permissions** in the installed release, check Accessibility and Microphone, and relaunch if prompted.
 
@@ -20,6 +20,18 @@ The report includes signature type, Accessibility and Microphone status, fn syst
 **fn opens emoji or changes input.** In System Settings → Keyboard, change **Press 🌐 key to** to **Do Nothing**. With fn bound, **Settings → Permissions** offers a Keyboard Settings shortcut when a system action is configured.
 
 **A shortcut stops working in a password field.** Secure Keyboard Entry can hide ordinary key events, including Esc, from the event tap. Modifier-only shortcuts still receive flag changes. Use a right modifier or fn in General. On a keyboard that handles fn locally, choose a right modifier or a combination.
+
+## Screen context
+
+**macOS asks whether steno may bypass the private window picker.** With Screen Recording allowed, macOS asks again about once a month whether an app that captures windows directly may keep doing so. The prompt can appear while you dictate. Click **Allow** to keep screenshots in screen context, or turn off **Use screen context** in **Settings → Cleanup**.
+
+**Check what cleanup sees.** Run this with the window you dictate into open:
+
+```sh
+~/.local/bin/steno.app/Contents/MacOS/steno screen-context --app "App Name" --image /tmp/steno-screen.jpg
+```
+
+It prints the names and terms steno reads from that app's focused window and writes the screenshot to the file. Nothing is uploaded. No screenshot means Screen Recording isn't granted to the process that ran the command; macOS can attribute a command run from Terminal to Terminal.
 
 ## Check a paste destination
 

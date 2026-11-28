@@ -27,7 +27,7 @@ public enum JSONValue: Codable, Sendable, Equatable {
 }
 
 public struct CleanupSettings: Codable, Sendable, Equatable {
-    private enum CodingKeys: String, CodingKey { case enabled, providerID, model, extraBody, timeoutSeconds, defaultsRevision }
+    private enum CodingKeys: String, CodingKey { case enabled, providerID, model, extraBody, timeoutSeconds, screenContext, defaultsRevision }
     /// Bumped when the default model changes. A file from before revision 2 that
     /// still holds the original default, Nemotron 3.5 Lightning with its stock
     /// parameters, moves to `ModelCatalog.defaultCleanup` once. Anything else is kept.
@@ -40,6 +40,9 @@ public struct CleanupSettings: Codable, Sendable, Equatable {
     public var model = ModelCatalog.defaultCleanup.model
     public var extraBody = ModelCatalog.defaultCleanup.extraBody
     public var timeoutSeconds = ModelCatalog.defaultCleanup.timeoutSeconds
+    /// Sends a screenshot of the window being dictated into, and the names read from
+    /// it, with each cleanup request. Off sends only the transcript, as before.
+    public var screenContext = true
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -49,11 +52,13 @@ public struct CleanupSettings: Codable, Sendable, Equatable {
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? model
         extraBody = try c.decodeIfPresent([String: JSONValue].self, forKey: .extraBody) ?? extraBody
         timeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .timeoutSeconds) ?? timeoutSeconds
+        screenContext = try c.decodeIfPresent(Bool.self, forKey: .screenContext) ?? screenContext
         let revision = try c.decodeIfPresent(Int.self, forKey: .defaultsRevision) ?? 1
         if revision < 2, providerID == Self.retiredDefault.providerID, model == Self.retiredDefault.model,
            extraBody == Self.retiredDefault.extraBody {
             self = ModelCatalog.defaultCleanup.applied(to: CleanupSettings())
             self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+            screenContext = try c.decodeIfPresent(Bool.self, forKey: .screenContext) ?? true
         }
     }
 
@@ -64,6 +69,7 @@ public struct CleanupSettings: Codable, Sendable, Equatable {
         try c.encode(model, forKey: .model)
         try c.encode(extraBody, forKey: .extraBody)
         try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+        try c.encode(screenContext, forKey: .screenContext)
         try c.encode(Self.currentDefaultsRevision, forKey: .defaultsRevision)
     }
 }

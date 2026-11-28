@@ -31,7 +31,7 @@ To choose a different interval, pass it in seconds to the installer. For example
 
 ## Grant access and add a key
 
-1. Choose **Settings…** from the waveform menu and open **Permissions** in the sidebar. steno opens it at launch while access is missing. Grant **Microphone** access for recording and **Accessibility** for the hotkey and automatic paste. If the hotkey remains unavailable after granting access, use **Relaunch steno** there.
+1. Choose **Settings…** from the waveform menu and open **Permissions** in the sidebar. steno opens it at launch while access is missing. Grant **Microphone** access for recording and **Accessibility** for the hotkey and automatic paste. If the hotkey remains unavailable after granting access, use **Relaunch steno** there. **Screen Recording** is optional: it lets cleanup see a screenshot of the window you dictate into, to spell names the way they appear on screen. macOS applies it after steno relaunches.
 2. Sign in to DeepInfra, create an API key and copy it when shown. [DeepInfra API keys](https://deepinfra.com/dash/keys)
 3. Open **Settings…** and choose **Providers** in the sidebar. Click **Edit…** next to **DeepInfra**, paste the key and click **Save**. steno stores the key in your login Keychain. To use a different endpoint, follow [Models and providers](/docs/models).
 4. Cleanup runs on Claude by default. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys), click **Edit…** next to **Anthropic** in **Providers**, paste it and click **Save**. Until you add it, cleanup uses GLM 5.3 Flash on DeepInfra, so dictation works with only the DeepInfra key.

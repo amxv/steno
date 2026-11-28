@@ -60,6 +60,14 @@ public struct DeveloperCapture: Sendable {
         public var cleaned: String?
         public var delivered: String?
         public var delivery: String
+        /// The names and terms read from the target window and sent with cleanup;
+        /// nil without screen context.
+        public var screenTerms: [String]?
+        /// The size of the screenshot captured for cleanup, which only Claude models
+        /// receive. The screenshot itself is never kept.
+        public var screenshotWidth: Int?
+        public var screenshotHeight: Int?
+        public var screenshotBytes: Int?
 
         public init(id: String, createdAt: Date, appVersion: String, recordingSeconds: Double, silenceTrimmedSeconds: Double,
                     uploadBytes: Int, targetApp: String, formattingStyle: FormattingStyle,
@@ -67,7 +75,9 @@ public struct DeveloperCapture: Sendable {
                     transcriptionSeconds: Double, rawTranscript: String, dictionaryCorrected: String, vocabularyTerms: Int,
                     cleanup: CleanupSettings, cleanupOutcome: String, cleanupSkippedReason: String?, cleanupSeconds: Double,
                     cleaned: String?, delivered: String?, delivery: String, transcriptionError: String? = nil,
-                    vocabulary: [String]? = nil, cleanupRejectedOutput: String? = nil, cleanupError: String? = nil) {
+                    vocabulary: [String]? = nil, cleanupRejectedOutput: String? = nil, cleanupError: String? = nil,
+                    screenTerms: [String]? = nil, screenshotWidth: Int? = nil, screenshotHeight: Int? = nil,
+                    screenshotBytes: Int? = nil) {
             self.id = id
             self.createdAt = createdAt
             self.appVersion = appVersion
@@ -98,6 +108,10 @@ public struct DeveloperCapture: Sendable {
             self.vocabulary = vocabulary
             self.cleanupRejectedOutput = cleanupRejectedOutput
             self.cleanupError = cleanupError
+            self.screenTerms = screenTerms
+            self.screenshotWidth = screenshotWidth
+            self.screenshotHeight = screenshotHeight
+            self.screenshotBytes = screenshotBytes
         }
     }
 

@@ -150,8 +150,9 @@ final class AppModel: ObservableObject {
     /// Cleans with the saved cleanup model, or with `choice` for this call only.
     /// Without an Anthropic key, a Claude model is replaced by
     /// `ModelCatalog.keylessCleanup` on DeepInfra. `config` is what actually ran.
-    func clean(_ text: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice? = nil) async throws
-        -> (result: CleanupResult, seconds: Double, config: CleanupSettings) {
+    /// `screen` is sent only while screen context is on.
+    func clean(_ text: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice? = nil,
+               screen: ScreenContext? = nil) async throws -> (result: CleanupResult, seconds: Double, config: CleanupSettings) {
         let start = ContinuousClock.now
         var config = choice?.applied(to: settings.cleanup) ?? settings.cleanup
         var fallback = choice?.provider
@@ -161,10 +162,11 @@ final class AppModel: ObservableObject {
             fallback = keyless.provider
         }
         let vocabulary = self.vocabulary
+        let screen = config.screenContext ? screen : nil
         let result = try await CleanupRunner.run(text) { @MainActor chunk in
             let endpoint = try await self.connection(for: config.providerID, fallback: fallback)
             return try await CleanupClient(session: endpoint.session, onUsage: self.usageHandler(model: config.model, provider: endpoint.provider)).complete(chunk, target: target, vocabulary: vocabulary,
-                provider: endpoint.provider, apiKey: endpoint.key, settings: config)
+                screen: screen, provider: endpoint.provider, apiKey: endpoint.key, settings: config)
         }
         let elapsed = start.duration(to: .now).components
         return (result, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18, config)

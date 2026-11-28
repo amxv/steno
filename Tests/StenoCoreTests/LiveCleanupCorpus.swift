@@ -14,17 +14,19 @@ struct CorpusCase: Decodable {
     var capitalized = false
     var question = false
     var words: ClosedRange<Int>?
+    /// Names read from the window, sent as screen context without a screenshot.
+    var screenTerms: [String] = []
 
     init(name: String, raw: String, style: FormattingStyle = .plain, vocabulary: [String] = [], contains: [String] = [],
          excludes: [String] = [], exactExcludes: [String] = [], capitalized: Bool = false, question: Bool = false,
-         words: ClosedRange<Int>? = nil) {
-        (self.name, self.raw, self.style, self.vocabulary) = (name, raw, style, vocabulary)
+         words: ClosedRange<Int>? = nil, screenTerms: [String] = []) {
+        (self.name, self.raw, self.style, self.vocabulary, self.screenTerms) = (name, raw, style, vocabulary, screenTerms)
         self.exactExcludes = exactExcludes
         (self.contains, self.excludes, self.capitalized, self.question, self.words) = (contains, excludes, capitalized, question, words)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, raw, style, vocabulary, contains, excludes, exactExcludes, capitalized, question, minWords, maxWords
+        case name, raw, style, vocabulary, contains, excludes, exactExcludes, capitalized, question, minWords, maxWords, screenTerms
     }
 
     init(from decoder: Decoder) throws {
@@ -38,6 +40,7 @@ struct CorpusCase: Decodable {
         exactExcludes = try c.decodeIfPresent([String].self, forKey: .exactExcludes) ?? []
         capitalized = try c.decodeIfPresent(Bool.self, forKey: .capitalized) ?? false
         question = try c.decodeIfPresent(Bool.self, forKey: .question) ?? false
+        screenTerms = try c.decodeIfPresent([String].self, forKey: .screenTerms) ?? []
         if let low = try c.decodeIfPresent(Int.self, forKey: .minWords) {
             words = low...(try c.decodeIfPresent(Int.self, forKey: .maxWords) ?? Int.max)
         }
@@ -87,6 +90,19 @@ private let cases: [CorpusCase] = qualityCases + [
           contains: ["hey", "call me"], capitalized: true, question: true),
     .init(name: "single and double dashes", raw: "run swift build dash c debug dash dash verbose", style: .terminal,
           contains: ["swift build -c debug --verbose"], excludes: ["--c"])
+] + screenCases
+
+/// Screen context as a dictation into a busy window sends it, without the screenshot.
+/// A term replaces only words that sound like it; other names stay as spoken.
+private let screenTerms = ["Brindle Otter", "Copper Wren", "check:all", "Quorvex", "tauri:build", "Sonnet 5.5", "Roboflow", "release-notes.md"]
+private let screenCases: [CorpusCase] = [
+    .init(name: "screen terms", raw: "ask brindle otter to rerun check all on the quorm vex branch before the tori build", style: .markdown,
+          contains: ["Brindle Otter", "check:all", "Quorvex", "tauri:build"], excludes: ["quorm", "tori"], capitalized: true,
+          screenTerms: screenTerms),
+    .init(name: "versioned screen term", raw: "so the robo flow numbers say sonnet five five handled the long transcripts fine",
+          contains: ["Roboflow", "Sonnet 5.5", "long transcripts"], excludes: ["robo flow"], capitalized: true, screenTerms: screenTerms),
+    .init(name: "name not on screen", raw: "ask silver heron to look at the bundle size when they get a chance", style: .markdown,
+          contains: ["silver heron", "bundle size"], excludes: ["Otter", "Wren", "Quorvex"], capitalized: true, screenTerms: screenTerms)
 ]
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["STENO_LIVE_CLEANUP"] == "1"))
@@ -131,9 +147,10 @@ func liveCleanupCorpus() async throws {
             let vocabulary = sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) }
             // The app runs the dictionary before cleanup; so does the corpus.
             let corrected = DictionaryReplacer(entries: vocabulary.map { DictionaryEntry(term: $0) }).apply(to: sample.raw)
+            let screen = sample.screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: sample.screenTerms)
             let result = try await CleanupRunner.run(corrected) { chunk in
                 try await client.complete(chunk, target: .init(name: app, style: sample.style), vocabulary: vocabulary,
-                                          provider: provider, apiKey: key, settings: settings.cleanup)
+                                          screen: screen, provider: provider, apiKey: key, settings: settings.cleanup)
             }
             if let reason = result.skippedReason { Issue.record("\(sample.name): cleanup skipped: \(reason)") }
             let output = result.text

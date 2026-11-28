@@ -8,6 +8,8 @@ import StenoCore
 struct PermissionStatus: Equatable {
     var accessibility = AXIsProcessTrusted()
     var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+    /// Lets screen context include a screenshot. macOS applies a new grant after relaunch.
+    var screenRecording = CGPreflightScreenCaptureAccess()
     var fnUsage = CFPreferencesCopyAppValue("AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString) as? Int
 
     var microphoneText: String {
@@ -25,13 +27,14 @@ final class Permissions: ObservableObject {
     @Published private(set) var status = PermissionStatus()
     @Published var tapUnavailable = false
     @Published var requestedAccessibility = false
+    @Published var requestedScreenRecording = false
     @Published var relaunchError: String?
     private let log = Logger(subsystem: "com.amxv.steno", category: "permissions")
 
     func refresh() {
         let next = PermissionStatus()
         guard next != status else { return }
-        log.info("Permissions changed, Accessibility \(next.accessibility, privacy: .public), microphone \(next.microphoneText, privacy: .public)")
+        log.info("Permissions changed, Accessibility \(next.accessibility, privacy: .public), microphone \(next.microphoneText, privacy: .public), Screen Recording \(next.screenRecording, privacy: .public)")
         status = next
     }
 
@@ -51,6 +54,16 @@ final class Permissions: ObservableObject {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
         Self.openSettings("com.apple.preference.security?Privacy_Accessibility")
+        refresh()
+    }
+
+    /// The first request shows the system prompt and lists steno in Screen & System
+    /// Audio Recording; later ones open that list.
+    func requestScreenRecording() {
+        requestedScreenRecording = true
+        if status.screenRecording || !CGRequestScreenCaptureAccess() {
+            Self.openSettings("com.apple.preference.security?Privacy_ScreenCapture")
+        }
         refresh()
     }
 
@@ -82,8 +95,20 @@ struct PermissionsView: View {
             }
             LabeledContent("Accessibility", value: permissions.status.accessibility ? "Granted" : "Not granted")
             Button("Open Accessibility Settings…") { permissions.requestAccessibility() }
+            LabeledContent {
+                Text(permissions.status.screenRecording ? "Granted" : "Not granted")
+            } label: {
+                Text("Screen Recording")
+                Text("Optional. Lets screen context send cleanup a screenshot of the window you dictate into.")
+            }
+            Button(permissions.status.screenRecording ? "Open Screen Recording Settings…" : "Allow Screen Recording…") {
+                permissions.requestScreenRecording()
+            }
             if permissions.tapUnavailable || (permissions.requestedAccessibility && !permissions.status.accessibility) {
                 Text("If you have granted Accessibility and the hotkey is unavailable, relaunch steno.")
+                Button("Relaunch steno") { permissions.relaunch() }
+            } else if permissions.requestedScreenRecording && !permissions.status.screenRecording {
+                Text("macOS applies Screen Recording after steno relaunches.")
                 Button("Relaunch steno") { permissions.relaunch() }
             }
             if let error = permissions.relaunchError { Text(error) }

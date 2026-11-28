@@ -65,6 +65,7 @@ do {
         let status = PermissionStatus()
         print("Accessibility: \(status.accessibility ? "granted" : "not granted")")
         print("Microphone: \(status.microphoneText)")
+        print("Screen Recording: \(status.screenRecording ? "granted" : "not granted")")
         switch SMAppService.mainApp.status {
         case .enabled: print("Launch at login: enabled")
         case .notRegistered: print("Launch at login: not registered")

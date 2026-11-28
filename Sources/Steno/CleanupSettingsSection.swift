@@ -1,3 +1,4 @@
+import CoreGraphics
 import SwiftUI
 import StenoCore
 
@@ -10,6 +11,7 @@ struct CleanupSettingsSection: View {
     @State private var toggleError = ""
     @State private var custom = false
     @State private var missingKey = false
+    @State private var screenRecording = CGPreflightScreenCaptureAccess()
     @FocusState private var editingParameters: Bool
 
     init(app: AppModel) {
@@ -35,11 +37,23 @@ struct CleanupSettingsSection: View {
                 Text("Clean up transcriptions")
                 Text("Smooth speech into written text: punctuation, fillers, false starts and misheard words.")
             }
+            Toggle(isOn: Binding(get: { app.settings.cleanup.screenContext }, set: { on in
+                do { try app.save { $0.cleanup.screenContext = on }; toggleError = "" }
+                catch { toggleError = error.localizedDescription }
+            })) {
+                Text("Use screen context")
+                Text("Send a screenshot of the window you dictate into, with the names read from it, so cleanup spells names and terms the way they appear on screen.")
+            }
+            .disabled(!app.settings.cleanup.enabled)
+            if app.settings.cleanup.enabled && app.settings.cleanup.screenContext && !screenRecording {
+                SettingsMessage("Screen Recording is off, so cleanup gets only the names steno reads through Accessibility. Allow it in Permissions.")
+            }
             if !toggleError.isEmpty { SettingsMessage(toggleError) }
         } footer: {
-            Text("If cleanup fails or is slow, steno pastes the transcript with your dictionary corrections.")
+            Text("If cleanup fails or is slow, steno pastes the transcript with your dictionary corrections. Screen context goes only to the cleanup provider and is never saved. Password fields and password managers are skipped, and DeepInfra models get the names without the screenshot.")
                 .settingsFooter()
         }
+        .onAppear { screenRecording = CGPreflightScreenCaptureAccess() }
         Section {
             Picker("Model", selection: Binding(get: { custom ? customModelTag : catalogTag }, set: { choose($0) })) {
                 Section("DeepInfra") {

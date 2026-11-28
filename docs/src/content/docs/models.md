@@ -64,4 +64,10 @@ Toggle **Clean up transcriptions** in the **Cleanup** pane. Cleanup turns speech
 
 A dictation longer than about 120 words is split at sentence ends into parts that are cleaned at the same time, so long dictations finish sooner. Each part has its own content checks. A rejected part is delivered as transcribed, and the rest stay cleaned.
 
+### Screen context
+
+**Use screen context**, on by default in the **Cleanup** pane, sends cleanup what is on screen in the window you dictate into, so it spells names, identifiers and product names the way they appear there. When you start recording, steno reads that window while you speak: up to 150 names and terms from its accessibility tree, such as `check:all`, `premier_caterpillar` or "Sonnet 5.5", and a screenshot scaled to 1280 pixels on its long edge. The screenshot needs **Screen Recording** in **Settings → Permissions**; without it, cleanup receives only the names and terms. Cleanup never waits for screen context: whatever is ready when cleanup starts goes with the transcript, usually all of it. The model changes a word to a screen term only when it sounds like that term, and keeps names that aren't on screen as you said them.
+
+Claude models receive the screenshot and the terms. DeepInfra models receive only the terms. The screenshot adds about 1,300 to 1,500 input tokens and about half a second of cleanup time; with Claude Sonnet 5.5 that is roughly $3 more per 1,000 dictations. Turn the setting off and cleanup receives exactly the request it did before. [Privacy and storage](/docs/privacy#screen-context) lists what steno reads and skips.
+
 **Extra parameters** in the **Cleanup** pane is a JSON object merged into the cleanup request. DeepInfra defaults to `{"reasoning_effort":"none"}`. Use `{}` if your provider rejects that field. steno controls the model, messages, temperature, token limit and streaming fields.

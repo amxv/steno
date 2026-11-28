@@ -17,14 +17,19 @@ public struct CleanupClient: Sendable {
         self.init(promptCaching: promptCaching, onUsage: onUsage) { try await session.data(for: $0) }
     }
 
-    public func complete(_ transcript: String, target: CleanupTarget, vocabulary: [String] = [],
+    /// `screen` goes before the transcript. Only Claude receives the screenshot;
+    /// other providers receive the screen terms alone.
+    public func complete(_ transcript: String, target: CleanupTarget, vocabulary: [String] = [], screen: ScreenContext? = nil,
                          provider: Provider, apiKey: String, settings: CleanupSettings) async throws -> String {
         guard settings.timeoutSeconds > 0, settings.timeoutSeconds.isFinite else { throw ProviderError.timeout }
+        let screen = (provider.kind == .anthropic ? screen : screen?.withoutImage()).flatMap { $0.isEmpty ? nil : $0 }
         let user = "<transcript>\n\(CleanupPrompt.normalize(transcript))\n</transcript>"
         let request = provider.kind == .anthropic
-            ? try messagesRequest(destination: CleanupPrompt.destination(target: target, vocabulary: vocabulary), user: user,
+            ? try messagesRequest(destination: CleanupPrompt.destination(target: target, vocabulary: vocabulary, screen: screen),
+                                  user: Self.messagesContent(user, screen: screen),
                                   maxTokens: Self.tokenLimit(transcript) * 2, provider: provider, apiKey: apiKey, settings: settings)
-            : try Self.chatRequest(system: CleanupPrompt.system(target: target, vocabulary: vocabulary), user: user,
+            : try Self.chatRequest(system: CleanupPrompt.system(target: target, vocabulary: vocabulary, screen: screen),
+                                   user: screen.map { CleanupPrompt.screenTerms($0.terms) + "\n" + user } ?? user,
                                    transcript: transcript, provider: provider, apiKey: apiKey, settings: settings)
         let data = try await withThrowingTaskGroup(of: Data.self) { group in
             group.addTask { [request] in try await providerData(for: request, apiKey: apiKey, transport: transport) }
@@ -51,7 +56,7 @@ public struct CleanupClient: Sendable {
     /// faster than a miss. `liveCleanupLatency` uses it to keep checking that.
     public func prewarm(provider: Provider, apiKey: String, settings: CleanupSettings) async throws {
         guard provider.kind == .anthropic, promptCaching else { return }
-        var request = try messagesRequest(destination: nil, user: "warmup", maxTokens: 0, provider: provider,
+        var request = try messagesRequest(destination: nil, user: .string("warmup"), maxTokens: 0, provider: provider,
                                           apiKey: apiKey, settings: settings)
         request.timeoutInterval = max(settings.timeoutSeconds, 10)
         let data = try await providerData(for: request, apiKey: apiKey, transport: transport)
@@ -111,6 +116,22 @@ public struct CleanupClient: Sendable {
         return request
     }
 
+    /// The user turn: the transcript alone, or the screenshot and screen terms before it.
+    static func messagesContent(_ user: String, screen: ScreenContext?) -> JSONValue {
+        guard let screen else { return .string(user) }
+        var blocks: [JSONValue] = []
+        if let image = screen.image {
+            blocks.append(.object(["type": .string("image"), "source": .object([
+                "type": .string("base64"), "media_type": .string("image/jpeg"), "data": .string(image.base64EncodedString())
+            ])]))
+        }
+        if !screen.terms.isEmpty {
+            blocks.append(.object(["type": .string("text"), "text": .string(CleanupPrompt.screenTerms(screen.terms))]))
+        }
+        blocks.append(.object(["type": .string("text"), "text": .string(user)]))
+        return .array(blocks)
+    }
+
     /// The Anthropic Messages API. `extraBody` carries the model's `thinking`,
     /// `output_config` and `speed` settings; its `max_tokens` is a floor, since
     /// thinking shares the limit. Sampling parameters are never sent: API version
@@ -118,7 +139,7 @@ public struct CleanupClient: Sendable {
     /// instructions with a cache breakpoint and then the destination, so the cached
     /// prefix is the same for every app and dictionary. A nil destination is a
     /// pre-warm, which sends only the cached block and `max_tokens: 0`.
-    private func messagesRequest(destination: String?, user: String, maxTokens: Int, provider: Provider,
+    private func messagesRequest(destination: String?, user: JSONValue, maxTokens: Int, provider: Provider,
                                  apiKey: String, settings: CleanupSettings) throws -> URLRequest {
         var body = settings.extraBody
         for field in ["temperature", "top_p", "top_k"] { body.removeValue(forKey: field) }
@@ -131,7 +152,7 @@ public struct CleanupClient: Sendable {
         var blocks: [JSONValue] = [.object(instructions)]
         if let destination { blocks.append(.object(["type": .string("text"), "text": .string(destination)])) }
         body["system"] = .array(blocks)
-        body["messages"] = .array([.object(["role": .string("user"), "content": .string(user)])])
+        body["messages"] = .array([.object(["role": .string("user"), "content": user])])
         var request = URLRequest(url: provider.baseURL.appending(path: "messages"))
         request.httpMethod = "POST"
         request.timeoutInterval = settings.timeoutSeconds

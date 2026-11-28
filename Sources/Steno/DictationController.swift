@@ -23,6 +23,11 @@ final class DictationController {
     private var rawTranscript = ""
     private var durationSeconds = 0.0
     private var target = CleanupTarget(name: "the active app", style: .plain)
+    /// The app the dictation is delivered to, chosen at stop.
+    private var targetPID: pid_t?
+    /// Read while the user speaks. Cleanup takes it only if it is ready and from `targetPID`.
+    private var screenContext: ScreenContext?
+    private var screenTask: Task<Void, Never>?
     var onStateChange: (() -> Void)?
     var onMissingKey: (() -> Void)?
     var onDelivery: ((HistoryEntry) -> Void)?
@@ -84,9 +89,11 @@ final class DictationController {
             removeCurrentFile()
             timing = DictationTiming()
             startRecorder()
+            startScreenContext()
         case .stopRecording:
             let app = NSWorkspace.shared.frontmostApplication
             target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
+            targetPID = app?.processIdentifier
             do {
                 guard let audio = try recorder?.stop() else { throw RecordingError.alreadyClosed }
                 recorder = nil
@@ -139,9 +146,13 @@ final class DictationController {
             let token = generation
             timing?.cleanupStart = .now
             timing?.cleanup = "cancelled"
+            // Never wait for the capture: a context still being read, or read from an
+            // app the dictation no longer goes to, is left out.
+            let screen = screenContext.flatMap { $0.processID == targetPID ? $0 : nil }
+            capture?.screen = screen
             task = Task {
                 do {
-                    let reply = try await model.clean(text, target: target)
+                    let reply = try await model.clean(text, target: target, screen: screen)
                     guard generation == token else { return }
                     timing?.cleanupStart = nil
                     timing?.cleanupSeconds = reply.seconds
@@ -187,6 +198,10 @@ final class DictationController {
             task?.cancel()
             task = nil
             probe.cancel()
+            screenTask?.cancel()
+            screenTask = nil
+            screenContext = nil
+            targetPID = nil
             pipeline = nil
             keyRejected = false
             rawTranscript = ""
@@ -231,6 +246,20 @@ final class DictationController {
         } catch {
             guard token == generation else { return }
             send(.failure(error.localizedDescription))
+        }
+    }
+
+    /// Reads the frontmost window while the user speaks, when cleanup will use it.
+    private func startScreenContext() {
+        screenTask?.cancel()
+        screenContext = nil
+        let cleanup = model.settings.cleanup
+        guard cleanup.enabled, cleanup.screenContext else { return }
+        let token = generation
+        screenTask = Task {
+            let context = await ScreenContextCapture.capture()
+            guard token == generation, !Task.isCancelled else { return }
+            screenContext = context
         }
     }
 
