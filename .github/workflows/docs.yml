@@ -3,10 +3,10 @@ name: Docs
 on:
   push:
     branches: [main, gg/steno-v1]
-    paths: ["docs/**"]
+    paths: ["docs/**", "CHANGELOG.md"]
   pull_request:
     branches: [main]
-    paths: ["docs/**"]
+    paths: ["docs/**", "CHANGELOG.md"]
 
 permissions:
   contents: read

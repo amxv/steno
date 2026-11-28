@@ -9,5 +9,6 @@ export const docCategories = ["Start", "Guides", "Operations"] as const;
 
 export const primaryNav = [
   { href: "/docs", label: "Docs" },
+  { href: "/changelog", label: "Changelog" },
   { href: siteConfig.repoUrl, label: "GitHub", external: true }
 ];

@@ -12,6 +12,8 @@ curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash
 
 The installer verifies the latest GitHub release, installs `~/.local/bin/steno.app` and opens it. A per-user LaunchAgent checks daily and installs newer releases. See the [installation and update guide](https://steno.ashray.xyz/docs/quickstart).
 
+See the [changelog](https://steno.ashray.xyz/changelog) for what's new in each release.
+
 ## First dictation
 
 1. Open **Permissions…** from the menu bar and grant Microphone and Accessibility access.
