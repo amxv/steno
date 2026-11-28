@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private let settingsNavigation = SettingsNavigation()
     private var statusItem: NSStatusItem?
+    private var history: HistoryMenu?
 
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
@@ -59,6 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
         microphoneItem?.target = self
         menu.addItem(.separator())
+        let historyFile = model.store.file.deletingLastPathComponent().appending(path: "history.json")
+        let history = HistoryMenu(store: HistoryStore(file: historyFile))
+        self.history = history
+        dictation.onDelivery = history.append
+        menu.addItem(withTitle: "Recent", action: nil, keyEquivalent: "").submenu = history.menu
         menu.addItem(withTitle: "Add Word…", action: #selector(addWord), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
@@ -81,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionTimer?.invalidate()
         eventTap?.stop()
         dictation.quit()
+        history?.finishPendingWrites()
     }
 
     private func refreshPermissions() {

@@ -18,9 +18,12 @@ final class DictationController {
     private var pipeline: TranscriptionPipeline?
     private var keyRejected = false
     private var timing: DictationTiming?
+    private var rawTranscript = ""
+    private var durationSeconds = 0.0
     private var target = CleanupTarget(name: "the active app", style: .plain)
     var onStateChange: (() -> Void)?
     var onMissingKey: (() -> Void)?
+    var onDelivery: ((HistoryEntry) -> Void)?
 
     init(model: AppModel) throws {
         self.model = model
@@ -105,6 +108,8 @@ final class DictationController {
                     timing?.model = result.reply.model.model
                     timing?.cleanup = model.settings.cleanup.enabled ? "not_reached" : "disabled"
                     if result.reply.text.isEmpty { timing?.delivery = "empty_transcript" }
+                    rawTranscript = result.reply.text
+                    durationSeconds = audio.duration
                     removeCurrentFile()
                     send(.transcribed(model.correct(result.reply.text), cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
@@ -151,7 +156,10 @@ final class DictationController {
                 }
                 log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
                 timing?.delivery = posted ? "paste_posted" : "clipboard"
+                let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: target.name,
+                                         durationSeconds: durationSeconds)
                 send(.delivered(pastePosted: posted))
+                onDelivery?(entry)
             }
         case .reset:
             generation = UUID()
@@ -160,6 +168,8 @@ final class DictationController {
             probe.cancel()
             pipeline = nil
             keyRejected = false
+            rawTranscript = ""
+            durationSeconds = 0
             if let audio = try? recorder?.stop() { timing?.measure(audio) }
             recorder = nil
             timing?.write(to: log)
