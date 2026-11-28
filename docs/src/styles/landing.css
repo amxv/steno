@@ -95,7 +95,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px var(-
 .install code::before { content: "$ "; color: var(--muted); }
 .copy {
   flex: none;
-  padding: .38rem .7rem;
+  display: inline-flex;
+  padding: .42rem;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--paper);
@@ -141,3 +142,6 @@ footer .wordmark { font-size: 2rem; }
 }
 .icon { display: inline-flex; align-self: center; }
 .icon svg { display: block; }
+.copy .copy-done { display: none; color: var(--accent); }
+.copy.copied .copy-idle { display: none; }
+.copy.copied .copy-done { display: block; }

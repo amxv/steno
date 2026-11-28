@@ -3,6 +3,8 @@ import "@fontsource/instrument-serif/latin-400.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
+import Check from "@lucide/astro/icons/check";
+import Copy from "@lucide/astro/icons/copy";
 import DictationSample from "../components/DictationSample.astro";
 import { siteConfig } from "../data/docs";
 import "../styles/landing.css";
@@ -68,7 +70,7 @@ const features = [
           <p class="lede">Tap <kbd>fn</kbd>, speak, then tap again. steno turns your words into text and pastes them right where you’re writing.</p>
           <div class="install">
             <code id="install-command">{installCommand}</code>
-            <button type="button" class="copy" data-copy={installCommand} aria-label="Copy install command">Copy</button>
+            <button type="button" class="copy" data-copy={installCommand} aria-label="Copy install command"><Copy class="copy-idle" size={16} stroke-width={1.75} /><Check class="copy-done" size={16} stroke-width={2} /></button>
           </div>
           <p class="requirements">Apple silicon · macOS 26+ · Updates install automatically</p>
           <a class="action" href="/docs/quickstart">Setup guide <span aria-hidden="true">→</span></a>
@@ -98,8 +100,12 @@ const features = [
       for (const button of document.querySelectorAll<HTMLButtonElement>("button.copy")) {
         button.addEventListener("click", async () => {
           await navigator.clipboard.writeText(button.dataset.copy ?? "");
-          button.textContent = "Copied";
-          setTimeout(() => { button.textContent = "Copy"; }, 1600);
+          button.classList.add("copied");
+          button.setAttribute("aria-label", "Copied");
+          setTimeout(() => {
+            button.classList.remove("copied");
+            button.setAttribute("aria-label", "Copy install command");
+          }, 1600);
         });
       }
     </script>
