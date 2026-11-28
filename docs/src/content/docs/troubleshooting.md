@@ -1,58 +1,50 @@
 ---
 title: Troubleshooting
-description: Check permissions, shortcut delivery, focus and provider delays.
-order: 6
+description: Fix permissions, the shortcut, pasting, screen context and slow transcription.
+order: 8
 category: Operations
 ---
 
-## Check the installed build
+## Start with a check
 
 ```sh
-/Applications/steno.app/Contents/MacOS/steno --check
+steno --check
 ```
 
-The report includes signature type, Accessibility, Microphone and Screen Recording status, fn system behavior, event-tap availability, login registration and whether each provider has a saved key. macOS can attribute a process launched from Terminal to its host. Use **Settings → Permissions** in the normally launched app to see steno's own grants.
+It reports the signature, Accessibility, Microphone and Screen Recording, the fn key setting, the shortcut and whether each provider has a key. Run from Terminal, permissions can show Terminal's grants rather than steno's; **Settings → Permissions** in the app shows steno's own. If `steno` isn't found, use `/Applications/steno.app/Contents/MacOS/steno`.
 
-**The installer says it cannot write to /Applications.** steno installs to `/Applications`, which only administrator accounts can change without `sudo`. Run the installer from an administrator account.
+## Install and permissions
 
-**An update fails with "Operation not permitted".** macOS can require the **App Management** permission to replace apps in `/Applications`. Allow your terminal in System Settings → Privacy & Security → App Management, quit and reopen it, and run the installer again.
+**The installer can't write to /Applications.** Run it from an administrator account.
 
-**Permissions stopped working after switching from a development build.** macOS uses the app's signature to identify it. Open **Settings → Permissions** in the installed release, check Accessibility and Microphone, and relaunch if prompted.
+**An update fails with "Operation not permitted".** Allow your terminal in System Settings → Privacy & Security → App Management, reopen it and run the installer again.
 
-## Shortcut issues
+**The shortcut or paste stopped working after an update or a development build.** macOS ties permissions to the app's signature. Open **Settings → Permissions**, click **Relaunch steno**, or remove steno from the Accessibility list and allow it again.
 
-**fn opens emoji or changes input.** In System Settings → Keyboard, change **Press 🌐 key to** to **Do Nothing**. With fn bound, **Settings → Permissions** offers a Keyboard Settings shortcut when a system action is configured.
+## The shortcut
 
-**A shortcut stops working in a password field.** Secure Keyboard Entry can hide ordinary key events, including Esc, from the event tap. Modifier-only shortcuts still receive flag changes. Use a right modifier or fn in General. On a keyboard that handles fn locally, choose a right modifier or a combination.
+**fn opens emoji or switches input.** In System Settings → Keyboard, set **Press 🌐 key to** to **Do Nothing**.
+
+**The shortcut doesn't work in a password field.** Secure input hides most key events. Use fn or a right-hand modifier in **Settings → General**.
+
+## Pasting
+
+**The text didn't appear.** It's still on your clipboard: click the field and press Command-V, or copy it from **Recent**. To see how steno judges a field, run this and click the field within three seconds:
+
+```sh
+steno --probe-focus --delay 3
+```
 
 ## Screen context
 
-**macOS asks whether steno may bypass the private window picker.** With Screen Recording allowed, macOS asks again about once a month whether an app that captures windows directly may keep doing so. The prompt can appear while you dictate. Click **Allow** to keep screenshots in screen context, or turn off **Use screen context** in **Settings → Cleanup**.
+**macOS asks whether steno may bypass the private window picker.** macOS asks this about once a month for any app that captures windows directly, sometimes mid-dictation. Click **Allow**, or turn off **Use screen context** in **Settings → Cleanup**.
 
-**Check what cleanup sees.** Run this with the window you dictate into open:
+**See what cleanup sees.** With the window open, run `steno screen-context --app "App Name" --image /tmp/screen.jpg`. It prints the names steno reads and saves the screenshot locally.
 
-```sh
-/Applications/steno.app/Contents/MacOS/steno screen-context --app "App Name" --image /tmp/steno-screen.jpg
-```
-
-It prints the names and terms steno reads from that app's focused window and writes the screenshot to the file. Nothing is uploaded. No screenshot means Screen Recording isn't granted to the process that ran the command; macOS can attribute a command run from Terminal to Terminal.
-
-## Check a paste destination
+## Slow transcription
 
 ```sh
-/Applications/steno.app/Contents/MacOS/steno --probe-focus --delay 3
+steno --transcribe-file /Applications/steno.app/Contents/Resources/transcription-test.m4a --probe-lead 5
 ```
 
-Focus the destination during the three-second delay. The command prints accessibility facts and steno's verdict. An editable or unknown verdict allows a paste attempt. A non-editable verdict leaves the result on the clipboard. If an app misses the paste, press Command-V there or recover the text from Recent.
-
-## Diagnose slow transcription
-
-Run the installed app's bundled clip with time for the recording-start probe to answer.
-
-```sh
-/Applications/steno.app/Contents/MacOS/steno --transcribe-file /Applications/steno.app/Contents/Resources/transcription-test.m4a --probe-lead 5
-```
-
-The command uses your configured providers and prints the probe outcome, any fallback start, the winning model and stage timings. Run it again without `--probe-lead 5` to compare against a cold request. Compare timings with the same clip and models, since network conditions and provider load can affect the result.
-
-If neither model responds, check your network, model IDs and provider keys. For a failed dictation, choose **Retry Last Recording** before starting another recording.
+This transcribes the bundled clip with your providers and prints which model answered and how long each stage took. Run it again without `--probe-lead 5` to compare a cold request. If neither model answers, check your network, model IDs and keys. After a failed dictation, choose **Retry Last Recording** before you record again.

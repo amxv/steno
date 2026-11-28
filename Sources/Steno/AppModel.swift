@@ -48,12 +48,19 @@ final class AppModel: ObservableObject {
 
     func correct(_ transcript: String) -> String { replacer.apply(to: transcript) }
 
+    /// Applies `update` to the saved settings under the lock shared with the command
+    /// line, so an edit such as `steno instructions append` saved since the last
+    /// reload is never lost.
     func save(_ update: (inout AppSettings) -> Void) throws {
         guard providerChange == nil else { throw ProviderSettingsError.busy }
-        var next = settings
-        update(&next)
-        try store.save(next)
-        settings = next
+        settings = try store.update(update)
+    }
+
+    /// Picks up settings saved by another process, such as `steno instructions`.
+    /// A provider change in progress saves its own result, so it is left alone.
+    func reloadSettings() {
+        guard providerChange == nil, let saved = try? store.read(), saved != settings else { return }
+        settings = saved
     }
 
     func saveProvider(id: String, name: String, baseURL: String, kind: ProviderKind = .openAI, key: String?) async throws {
@@ -69,12 +76,14 @@ final class AppModel: ObservableObject {
                 previousKey = try await self.secrets.key(for: id)
                 if previousKey != nil { try await self.secrets.setKey(nil, for: id) }
             }
-            do { try self.store.save(next) }
-            catch {
+            do {
+                self.settings = try self.store.update {
+                    try $0.saveProvider(id: id, name: name, baseURL: baseURL, kind: kind)
+                }
+            } catch {
                 if let previousKey { try await self.secrets.setKey(previousKey, for: id) }
                 throw error
             }
-            self.settings = next
             if key != nil || oldURL != newURL { await self.sessions.remove(providerID: id) }
             if let key {
                 try await self.secrets.setKey(key, for: id)

@@ -1,18 +1,19 @@
 ---
 title: Dictionary
-description: Teach steno a spelling and the phrases its transcription model confuses with it.
+description: Teach steno how to spell a name or term, and what the speech model mishears it as.
 order: 4
 category: Guides
 ---
 
-## Add a term
+## Add a word
 
-Choose **Add Word…** from the waveform menu, or open **Settings → Dictionary**. Enter the spelling you want under **Correct spelling**. In **Sounds like**, put each observed mishearing on a separate line. Save to use the entry on the next dictation.
+Choose **Add Word…** from the waveform menu, or open **Settings → Dictionary**. Type the spelling you want under **Correct spelling**, and under **Sounds like** each way the speech model has misheard it, one per line. It applies from your next dictation.
 
-For example, enter `Quorvex` as the term and `core vex` as a variant. “Restart the core vex service” becomes “Restart the Quorvex service” even with cleanup disabled. In the Dictionary pane, double-click an entry to edit it, or select it and click **−** to delete it.
+For example, `Quorvex` with the sound-alike `core vex` turns "restart the core vex service" into "Restart the Quorvex service", even with cleanup off. Double-click an entry to edit it, or select it and click **−** to delete it.
 
-## How the two corrections work
+## How it's used
 
-After transcription, a local pass replaces listed variants and normalizes the term's own capitalization. It matches whole words or phrases case-insensitively and gives longer matches priority. If a short variant occurs inside a longer word, that word stays intact.
+- **Sound-alikes are replaced exactly**, as whole words, before cleanup. Avoid common words that you also say on purpose.
+- **Every term also goes to cleanup**, which recognizes other near-misses you haven't listed. A single word of six or more letters also matches when the speech model splits it, so "paper trail" becomes Papertrail without a sound-alike.
 
-When cleanup is enabled, steno also sends up to 500 dictionary terms as vocabulary. The cleanup model can recognize a similar-sounding word even if you have never listed that variant. Add a **Sounds like** entry for spellings you want applied deterministically. A one-word term of six or more letters also matches when the transcript splits it into words, so "paper trail" becomes Papertrail without an entry. Speech transcription requests contain no dictionary terms.
+Agents can edit the dictionary with `steno dictionary`; see [Agents and the command line](/docs/agents).

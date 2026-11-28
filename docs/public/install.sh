@@ -211,6 +211,8 @@ main() {
         [[ -f "$helper" ]] || die "Installed version lacks its updater. A newer release is required."
         configure_agent
         retire_legacy
+        # Releases before the steno command fail here quietly; the next install adds it.
+        "$app/Contents/MacOS/steno" --install-command 2>/dev/null || true
         open -g "$app"
     else
         repoint_agent

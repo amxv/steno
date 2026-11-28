@@ -157,6 +157,22 @@ public struct SettingsStore: Sendable {
         return defaults
     }
 
+    /// The saved settings, or nil before the first save. Unlike `load`, never writes.
+    public func read() throws -> AppSettings? { try existing() }
+
+    /// Reads the saved settings, applies `transform` and saves the result while holding
+    /// a lock shared with the command line, so neither overwrites a change the other
+    /// saved since it last read. Returns the settings as saved.
+    @discardableResult
+    public func update(_ transform: (inout AppSettings) throws -> Void) throws -> AppSettings {
+        try withExclusiveLock(on: file) {
+            var settings = try existing() ?? AppSettings()
+            try transform(&settings)
+            try save(settings)
+            return settings
+        }
+    }
+
     public func save(_ settings: AppSettings) throws {
         // Refuse to replace a newer or unreadable document, including after startup.
         _ = try existing()

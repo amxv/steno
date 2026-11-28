@@ -69,11 +69,11 @@ extension SettingsStore {
         let key = try await secrets.key(for: id)
         try await secrets.setKey(nil, for: id)
         do {
-            try save(next)
+            // Applied to the saved file, so a change another process saved is kept.
+            return try update { try $0.removeProvider(id: id) }
         } catch {
             if let key { try await secrets.setKey(key, for: id) }
             throw error
         }
-        return next
     }
 }

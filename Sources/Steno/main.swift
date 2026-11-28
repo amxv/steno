@@ -41,6 +41,26 @@ if args.count == 3, args[0] == "--exchange-update" {
     exit(0)
 }
 
+// Installers run this to add the `steno` command for terminals and agents.
+if args == ["--install-command"] {
+    guard let executable = Bundle.main.executablePath else { fail("Cannot find steno's own binary") }
+    let directory = CommandLineLink.defaultDirectory()
+    let home = ProcessInfo.processInfo.environment["HOME"] ?? URL.homeDirectory.path
+    let shown = directory.path.replacingOccurrences(of: home, with: "~")
+    do {
+        switch try CommandLineLink.install(executable: executable, in: directory) {
+        case .installed: print("Installed the steno command at \(shown)/steno")
+        case .unchanged: print("The steno command at \(shown)/steno is up to date")
+        case .foreign: print("\(shown)/steno is not steno's, so it was left alone. Run \(executable) instead.")
+        }
+    } catch { fail("Could not install the steno command: \(error.localizedDescription)") }
+    if !CommandLineLink.isOnPath(directory, path: ProcessInfo.processInfo.environment["PATH"]) {
+        let entry = directory.path.replacingOccurrences(of: home, with: "$HOME")
+        print("Add \(shown) to your PATH to run it, for example: echo 'export PATH=\"\(entry):$PATH\"' >> ~/.zprofile")
+    }
+    exit(0)
+}
+
 func runApp(startupCheck: Bool) throws {
     let lock: SingleInstanceLock
     do { lock = try SingleInstanceLock() }
@@ -158,8 +178,11 @@ do {
         } else {
             print("Cleaned: \(corrected)\nCleanup time: 0.00 s (skipped)")
         }
-    } else if args == ["--help"] || args == ["help"] {
-        print(AgentCommands.usage)
+    } else if args == ["--help"] || args == ["-h"] || args == ["help"] {
+        print(AgentHelp.overview)
+    } else if args.count == 2, args[0] == "help" {
+        guard let text = AgentHelp.text(for: args[1]) else { fail("No help for \(args[1]).\n\n\(AgentHelp.overview)") }
+        print(text)
     } else if try await !AgentCommands.run(args) {
         fail("Unknown command or invalid argument count\n\(AgentCommands.usage)")
     }

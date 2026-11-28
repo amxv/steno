@@ -1,36 +1,32 @@
 ---
 title: Using steno
-description: Record, choose a paste destination, retry a recording and recover recent text.
+description: Record, cancel, change the shortcut, retry a recording and recover recent text.
 order: 2
 category: Guides
 ---
 
-## Start, stop and cancel
+## Record
 
-Tap **fn** on its own to record. The tap completes on release, within one second. Using fn with another key leaves that shortcut available to the app you are using. A black pill shows a white waveform that moves with your voice. Tap again to finish. At ten minutes steno stops and processes the recording automatically.
+Tap **fn** on its own to start, speak, and tap it again to finish. Pressing fn together with another key leaves that shortcut to the app you're in. A recording stops by itself after ten minutes.
 
-While recording, steno mutes the current sound output if the device supports software mute or volume control. Music keeps playing silently. Sound returns as soon as you stop or cancel, even while transcription is still running. An output that was already muted stays muted.
+- **Pauses are fine.** Stop to think as long as you like; long silences are shortened before upload, so they cost nothing.
+- **Sound is muted** while you record and comes back the moment you stop.
+- **Esc cancels**, during recording or while steno is still working. A tap shorter than a third of a second is ignored.
 
-You can stop to think mid-sentence. steno shortens any pause longer than one and a half seconds to that length before upload, so dead air costs no transcription time. Shorter pauses stay as recorded, and the timer still counts the full recording.
+You can also start and stop from the waveform menu.
 
-Press **Esc** during recording or processing to cancel. If you already stopped recording, an upload might already have reached the provider. An accidental tap producing less than 0.3 seconds of audio is discarded.
+## Where the text goes
 
-## Where the words go
+steno pastes into whatever text field is focused when the text is ready, so you can click into another field while you speak. Formatting follows the app that is in front when you stop: Markdown with backticks in chat apps such as Slack or goldengoose, plain text in terminals, plain text elsewhere.
 
-You can move to another field while speaking. At stop, steno uses the frontmost app to choose a cleanup style. When the text is ready, it writes the clipboard and checks the field focused **at delivery**. A text input receives a simulated Command-V. If an app hides its editing state, steno attempts the paste there too. After a paste attempt, the pill normally disappears silently.
-
-When the desktop or a non-text control has focus, or Accessibility is unavailable, a **Copied to clipboard** toast appears. If an app missed a paste, focus the intended field and press Command-V. The clipboard keeps the complete result until another copy replaces it.
+If nothing editable is focused, steno shows **Copied to clipboard** instead. The full text stays on your clipboard either way, so if an app misses the paste, click the field and press Command-V.
 
 ## Change the shortcut
 
-In **Settings → General**, click **Record…** and press the new shortcut. Choose fn, right Command, right Option, right Control, right Shift, a key with one or more standard modifiers, or F13 through F20 alone. Release the keys to save. Esc cancels capture. The new binding takes effect immediately.
-
-Some external keyboards handle fn entirely in hardware. A right modifier is a good choice on those keyboards. Modifier taps also work under Secure Keyboard Entry, where combination shortcuts can stop reaching steno.
-
-**Launch at login** is in the same pane. If macOS requires approval, open **Login Items** from General to allow steno. The toggle reflects the system registration.
+In **Settings → General**, click **Record…** and press the new shortcut: fn, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.
 
 ## Retry and recent text
 
-After a transcription error, fix the connection or provider key and choose **Retry Last Recording**. Starting another recording or quitting releases the retained audio. A cleanup error still delivers the dictionary-corrected text and shows a brief notice.
+If transcription fails, fix the connection or key and choose **Retry Last Recording** from the menu. If cleanup fails, steno pastes the uncleaned transcript and tells you.
 
-Open **Recent** for the ten latest delivered transcripts. Choose a timestamped preview to copy its full text. steno keeps up to 50 entries locally. **Clear History** at the bottom of Recent clears them all.
+**Recent** in the menu lists your last ten dictations; choose one to copy it. steno keeps 50 locally, and **Clear History** removes them.

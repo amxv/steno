@@ -13,6 +13,9 @@ struct CleanupSettingsSection: View {
     @State private var missingKey = false
     @State private var screenRecording = CGPreflightScreenCaptureAccess()
     @State private var instructions: String
+    /// The saved text the field last showed. Only a change the user typed is saved,
+    /// so an edit from `steno instructions` is never overwritten with stale text.
+    @State private var shownInstructions: String
     @State private var instructionsResult = ""
     @FocusState private var editingParameters: Bool
     @FocusState private var editingInstructions: Bool
@@ -22,6 +25,7 @@ struct CleanupSettingsSection: View {
         _model = State(initialValue: app.settings.cleanup.model)
         _parameters = State(initialValue: Self.json(app.settings.cleanup.extraBody))
         _instructions = State(initialValue: app.settings.cleanup.customInstructions)
+        _shownInstructions = State(initialValue: app.settings.cleanup.customInstructions)
     }
 
     private static func json(_ body: [String: JSONValue]) -> String {
@@ -74,6 +78,12 @@ struct CleanupSettingsSection: View {
                 .settingsFooter()
         }
         .onChange(of: editingInstructions) { _, focused in if !focused { saveInstructions() } }
+        .onChange(of: app.settings.cleanup.customInstructions) { _, saved in
+            // Another process saved new instructions; show them unless the user is typing.
+            guard !editingInstructions, instructions == shownInstructions else { return }
+            instructions = saved
+            shownInstructions = saved
+        }
         .onDisappear { saveInstructions() }
         Section {
             Picker("Model", selection: Binding(get: { custom ? customModelTag : catalogTag }, set: { choose($0) })) {
@@ -141,9 +151,12 @@ struct CleanupSettingsSection: View {
         let text = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
         let limit = CleanupSettings.customInstructionsLimit
         instructionsResult = text.count > limit ? "Only the first \(limit.formatted()) characters are sent." : ""
-        guard text != app.settings.cleanup.customInstructions else { return }
-        do { try app.save { $0.cleanup.customInstructions = text } }
-        catch { instructionsResult = error.localizedDescription }
+        guard text != shownInstructions.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        do {
+            try app.save { $0.cleanup.customInstructions = text }
+            shownInstructions = app.settings.cleanup.customInstructions
+            instructions = shownInstructions
+        } catch { instructionsResult = error.localizedDescription }
     }
 
     @discardableResult private func save() -> Bool {

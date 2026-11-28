@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsNavigation = SettingsNavigation()
     private var statusItem: NSStatusItem?
     private var history: HistoryMenu?
-    private var dictionaryWatcher: DictionaryWatcher?
+    private var supportWatcher: SupportFolderWatcher?
     private var captureRetention: Timer?
     private let usage: UsageRecorder
     private let credits: ConsoleCreditsMonitor
@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         generalControls.restoreLogin()
-        dictionaryWatcher = DictionaryWatcher(model: model)
+        supportWatcher = SupportFolderWatcher(model: model)
         Task { [usage, model] in await usage.refresh(providers: model.settings.providers) }
         // Developer captures expire after 12 hours, whether or not capture is still on.
         DeveloperCaptureDraft.pruneArchive()
@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         permissionTimer?.invalidate()
         captureRetention?.invalidate()
-        dictionaryWatcher?.stop()
+        supportWatcher?.stop()
         credits.stop()
         eventTap?.stop()
         dictation.quit()

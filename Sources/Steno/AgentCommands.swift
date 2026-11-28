@@ -6,22 +6,8 @@ import StenoCore
 /// files as the app. Set `STENO_DATA_DIR` to point them at another folder, for
 /// example a test fixture, instead of `~/Library/Application Support/steno`.
 enum AgentCommands {
-    nonisolated static let usage = """
-    Usage:
-      steno captures list [--limit <n>] [--json]
-      steno captures show [latest|<id>] [--json]
-      steno captures rerun [latest|<id>] [--model <id>] [--json]
-      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>]
-                    [--instructions <text>] [--json] < transcript.txt
-      steno models [--json]
-      steno screen-context [--app <name>] [--image <path>] [--json]
-      steno dictionary list [--json]
-      steno dictionary add <term> [--sounds-like <phrase>]... [--json]
-      steno dictionary remove <term> [--sounds-like <phrase>]...
-      steno credits [--json]
-      steno credits connect [--json] < session.txt
-      steno credits disconnect
-    """
+    /// The overview `steno help` prints; `AgentHelp` has the per-command help.
+    nonisolated static var usage: String { AgentHelp.overview }
 
     static var dataDirectory: URL {
         if let path = ProcessInfo.processInfo.environment["STENO_DATA_DIR"], !path.isEmpty {
@@ -38,9 +24,18 @@ enum AgentCommands {
 
     /// Runs `args` when it names an agent command. Returns false for any other command.
     static func run(_ args: [String]) async throws -> Bool {
-        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "models", "screen-context"].contains(group)
+        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "instructions", "models", "screen-context"].contains(group)
         else { return false }
-        let options = try Options(Array(args.dropFirst()))
+        if args.contains("--help") || args.contains("-h") {
+            print(AgentHelp.text(for: group) ?? AgentHelp.overview)
+            return true
+        }
+        do { try await runCommand(group, Options(Array(args.dropFirst()))) }
+        catch Failure.usage { throw Failure.usageOf(group) }
+        return true
+    }
+
+    private static func runCommand(_ group: String, _ options: Options) async throws {
         switch (group, options.positional.first) {
         case ("captures", "list"):
             try options.expect(positional: 1, flags: ["--limit", "--json"])
@@ -109,7 +104,7 @@ enum AgentCommands {
             guard let term = options.positional.dropFirst().first else { throw Failure.usage }
             var added: DictionaryEntry?
             try dictionary.update { added = try DictionaryEdit.add(term: term, soundsLike: options.values("--sounds-like"), to: &$0) }
-            guard let added else { return true }
+            guard let added else { return }
             if options.json { try printJSON(EntryJSON(added)) } else { print("Saved \(line(added))") }
         case ("dictionary", "remove"):
             try options.expect(positional: 2, flags: ["--sounds-like"])
@@ -117,8 +112,10 @@ enum AgentCommands {
             let aliases = options.values("--sounds-like")
             var removed: DictionaryEntry?
             try dictionary.update { removed = try DictionaryEdit.remove(term: term, soundsLike: aliases, from: &$0) }
-            guard let removed else { return true }
+            guard let removed else { return }
             print(aliases.isEmpty ? "Removed \(removed.term)" : "Removed \(aliases.joined(separator: ", ")) from \(removed.term)")
+        case ("instructions", _):
+            try instructions(options)
         case ("screen-context", nil):
             try options.expect(positional: 0, flags: ["--app", "--image", "--json"])
             try await screenContext(options)
@@ -126,7 +123,47 @@ enum AgentCommands {
             try await credits(options)
         default: throw Failure.usage
         }
-        return true
+    }
+
+    /// Reads or edits the custom cleanup instructions in the saved settings, under the
+    /// lock the app shares. A running steno picks up the change before its next dictation.
+    private static func instructions(_ options: Options) throws {
+        let store = SettingsStore(file: dataDirectory.appending(path: "settings.json"))
+        let action = options.positional.first ?? "show"
+        var note: String?
+        switch action {
+        case "show":
+            try options.expect(positional: 1, flags: ["--json"])
+        case "clear":
+            try options.expect(positional: 1, flags: ["--json"])
+            try store.update { $0.cleanup.customInstructions = "" }
+        case "set", "append", "remove":
+            try options.expect(positional: 2, flags: ["--json"])
+            let text = options.positional.count > 1 ? options.positional[1]
+                : String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+            try store.update { settings in
+                switch action {
+                case "set":
+                    let rules = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !rules.isEmpty else { throw InstructionsEdit.Failure.empty }
+                    settings.cleanup.customInstructions = rules
+                case "append":
+                    if try !InstructionsEdit.append(text, to: &settings.cleanup.customInstructions) {
+                        note = "That instruction is already saved."
+                    }
+                default:
+                    try InstructionsEdit.remove(text, from: &settings.cleanup.customInstructions)
+                }
+            }
+        default: throw Failure.usage
+        }
+        let saved = try store.read()?.cleanup.customInstructions ?? ""
+        let json = InstructionsJSON(instructions: saved, rules: InstructionsEdit.lines(saved), characters: saved.count,
+                                    limit: CleanupSettings.customInstructionsLimit)
+        if options.json { return try printJSON(json) }
+        if let note { print(note + "\n") } else if action != "show" { print("Saved. steno uses these from the next dictation.\n") }
+        print(saved.isEmpty ? "No custom instructions." : saved)
+        if saved.count > json.limit { print("\nOnly the first \(json.limit.formatted()) characters are sent.") }
     }
 
     /// What a dictation into the named app, or the frontmost one, would send as screen
@@ -252,10 +289,11 @@ enum AgentCommands {
     }
 
     enum Failure: LocalizedError {
-        case usage, emptyInput, noTranscript(String), unknownModel(String), unknownApp(String)
+        case usage, usageOf(String), emptyInput, noTranscript(String), unknownModel(String), unknownApp(String)
         var errorDescription: String? {
             switch self {
             case .usage: AgentCommands.usage
+            case .usageOf(let command): "Invalid arguments for `steno \(command)`.\n\n" + (AgentHelp.text(for: command) ?? AgentHelp.overview)
             case .emptyInput: "Expected a transcript on stdin."
             case .noTranscript(let id): "Capture \(id) has no transcript to clean."
             case .unknownModel(let id): "No cleanup model \(id). Run `steno models` for the IDs."

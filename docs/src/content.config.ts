@@ -8,7 +8,7 @@ const docs = defineCollection({
     title: z.string(),
     description: z.string(),
     order: z.number(),
-    category: z.enum(["Start", "Guides", "Operations"]),
+    category: z.enum(["Start", "Guides", "Operations", "Reference"]),
     summary: z.string().optional()
   })
 });

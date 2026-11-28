@@ -110,6 +110,7 @@ elif [[ -d "$legacy" && "$(plutil -extract CFBundleIdentifier raw "$legacy/Conte
     echo "Removed the previous install at $legacy"
 fi
 echo "Installed $app"
+"$app/Contents/MacOS/steno" --install-command || echo "Could not install the steno command" >&2
 if "$launch"; then
     launch_app
     echo "Relaunched steno $("$app/Contents/MacOS/steno" --version)"

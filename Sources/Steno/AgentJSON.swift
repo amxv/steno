@@ -100,3 +100,10 @@ struct ScreenContextJSON: Encodable {
     let screenshotHeight: Int?
     let screenshotBytes: Int?
 }
+
+struct InstructionsJSON: Encodable {
+    let instructions: String
+    let rules: [String]
+    let characters: Int
+    let limit: Int
+}

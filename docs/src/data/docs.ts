@@ -5,7 +5,7 @@ export const siteConfig = {
   repoUrl: "https://github.com/amxv/steno"
 } as const;
 
-export const docCategories = ["Start", "Guides", "Operations"] as const;
+export const docCategories = ["Start", "Guides", "Operations", "Reference"] as const;
 
 export const primaryNav = [
   { href: "/docs", label: "Docs" },
