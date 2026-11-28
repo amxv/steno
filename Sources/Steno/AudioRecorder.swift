@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import CoreAudio
 import OSLog
 import StenoCore
@@ -58,6 +59,17 @@ nonisolated private final class CaptureSink: @unchecked Sendable {
 }
 
 final class AudioRecorder {
+    /// Load the HAL plug-in without initializing an audio unit or starting device I/O.
+    @concurrent static func preloadAudioComponent() async {
+        var description = AudioComponentDescription(componentType: kAudioUnitType_Output,
+            componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0, componentFlagsMask: 0)
+        var unit: AudioComponentInstance?
+        guard let component = AudioComponentFindNext(nil, &description),
+              AudioComponentInstanceNew(component, &unit) == noErr, let unit else { return }
+        AudioComponentInstanceDispose(unit)
+    }
+
     private let engine = AVAudioEngine()
     private let outputMute = RecordingOutputMute()
     private var sink: CaptureSink?

@@ -50,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        Task { await AudioRecorder.preloadAudioComponent() }
+        let providerID = model.settings.transcription.providerID
+        Task { _ = try? await model.secrets.key(for: providerID) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "steno")
         item.button?.toolTip = "steno dictation"
@@ -147,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem?.action = [.transcribing, .cleaning, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
         statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",
                                            accessibilityDescription: active ? "Dictation active" : "steno")
-        let permission = AVCaptureDevice.authorizationStatus(for: .audio)
+        let permission = permissions.status.microphone
         microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }
 
