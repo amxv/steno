@@ -4,6 +4,9 @@ setup-signing:
 build:
     ./scripts/build.sh
 
+release: build
+    ./scripts/package-release.sh
+
 install:
     ./scripts/install.sh
 

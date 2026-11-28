@@ -17,8 +17,12 @@ swift build --package-path "$root" -c release --product steno
 bin=$(swift build --package-path "$root" -c release --show-bin-path)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/steno" "$app/Contents/MacOS/"
+# Remove Mach-O debug-map entries containing the build machine's source paths.
+xcrun strip -S "$app/Contents/MacOS/steno"
 cp "$root/Info.plist" "$app/Contents/"
 ditto "$root/Resources" "$app/Contents/Resources"
+cp "$root/docs/public/install.sh" "$app/Contents/Resources/install.sh"
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
 if [[ -f "$app/Contents/Resources/.gitkeep" ]]; then /bin/rm "$app/Contents/Resources/.gitkeep"; fi
 version=$("$bin/steno" --version)
 for key in CFBundleShortVersionString CFBundleVersion; do

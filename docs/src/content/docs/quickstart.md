@@ -1,28 +1,40 @@
 ---
 title: Quickstart
-description: Build the menu bar app, grant access and dictate your first sentence.
+description: Install the menu bar app, grant access and dictate your first sentence.
 order: 1
 category: Start
 ---
 
-## Install from source
+## Install the app
 
-Use an Apple silicon Mac running macOS 26 or later, Xcode 26 with the Swift 6.2 toolchain, and `just`. You need a checkout of the steno source and an API key for DeepInfra or another OpenAI-compatible provider.
-
-Run these commands from the root of the checkout.
+On an Apple silicon Mac running macOS 26 or later, open Terminal and run the installer.
 
 ```sh
-just setup-signing
-just install
+curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash
 ```
 
-The first command creates a local signing identity in a dedicated keychain. Later runs reuse it. Keep that identity when upgrading so macOS can recognize subsequent builds. The second command builds, signs and installs `~/.local/bin/steno.app`, then starts it. Look for the waveform in the menu bar. To install without opening the app, use `just install-no-launch`.
+The installer downloads the latest stable release from GitHub, checks its SHA-256 digest and code signature, installs `~/.local/bin/steno.app`, and opens it. Look for the waveform in the menu bar. While the repository is private, you need access and a signed-in GitHub CLI (`gh auth login`).
+
+## Automatic updates
+
+The installer registers a LaunchAgent for your macOS account. At noon local time each day it checks GitHub and installs a newer signed release. If your Mac is asleep at noon, the check runs when it wakes. An update takes effect the next time you open steno, so an active recording can finish.
+
+To check for an update in Terminal, run:
+
+```sh
+/bin/bash ~/.local/bin/steno.app/Contents/Resources/install.sh --check
+```
+
+Use `--update` in place of `--check` to install an update immediately. Use `--disable-updates` to remove the daily job. Running the website installer again enables it.
+
+To choose a different interval, pass it in seconds to the installer. For example, `curl -fsSL https://steno.ashray.xyz/install.sh | STENO_UPDATE_INTERVAL=43200 /bin/bash` checks every 12 hours while logged in.
 
 ## Grant access and add a key
 
 1. Choose **Permissions…** from the waveform menu. Grant **Microphone** access for recording and **Accessibility** for the hotkey and automatic paste. If the hotkey remains unavailable after granting access, use **Relaunch steno** in Permissions.
-2. Open **Settings… → Models**. Find **DeepInfra** under **Providers**, click **Edit…**, paste your API key, and click **Save**. See [Models and providers](/docs/models) to use your own endpoint.
-3. Click **Test** under **Transcription**. You should see a sentence from the bundled recording and the elapsed time. The **Cleanup** test sends a separate sample sentence.
+2. Sign in to DeepInfra, create an API key and copy it when shown. [DeepInfra API keys](https://deepinfra.com/dash/keys)
+3. Open **Settings… → Models**. Find **DeepInfra** under **Providers**, click **Edit…**, paste the key and click **Save**. steno stores the key in your login Keychain. To use a different endpoint, follow [Models and providers](/docs/models).
+4. Click **Test** under **Transcription**. You should see a sentence from the bundled recording and the elapsed time. The **Cleanup** test sends a separate sample sentence.
 
 ## Dictate a sentence
 

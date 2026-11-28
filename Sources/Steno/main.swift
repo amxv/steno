@@ -32,6 +32,15 @@ if args == ["--version"] {
     exit(0)
 }
 
+// Both bundles are on the install volume. Swap them atomically so even an
+// interrupted upgrade leaves a complete bundle at the installed path.
+if args.count == 3, args[0] == "--exchange-update" {
+    guard renamex_np(args[1], args[2], UInt32(RENAME_SWAP)) == 0 else {
+        fail("Could not exchange the staged and installed bundles: \(String(cString: strerror(errno)))")
+    }
+    exit(0)
+}
+
 func runApp(startupCheck: Bool) throws {
     let lock: SingleInstanceLock
     do { lock = try SingleInstanceLock() }
