@@ -7,6 +7,7 @@ struct CleanupSettingsSection: View {
     @State private var parameters: String
     @State private var result = ""
     @State private var testing = false
+    @State private var toggleError = ""
     @FocusState private var editingParameters: Bool
 
     init(app: AppModel) {
@@ -19,19 +20,42 @@ struct CleanupSettingsSection: View {
     }
 
     var body: some View {
-        Section("Cleanup") {
+        Section {
+            Toggle(isOn: Binding(get: { app.settings.cleanup.enabled }, set: { enabled in
+                do { try app.save { $0.cleanup.enabled = enabled }; toggleError = "" }
+                catch { toggleError = error.localizedDescription }
+            })) {
+                Text("Clean up transcriptions")
+                Text("Smooth speech into written text: punctuation, fillers, false starts and misheard words.")
+            }
+            if !toggleError.isEmpty { SettingsMessage(toggleError) }
+        } footer: {
+            Text("If cleanup fails or is slow, steno pastes the transcript with your dictionary corrections.")
+                .settingsFooter()
+        }
+        Section {
             ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { app.settings.cleanup.providerID }, set: { id in
                 do { try app.save { $0.cleanup.providerID = id }; result = "" }
                 catch { result = error.localizedDescription }
             }), model: $model, knownModels: [CleanupSettings().model]) { _ = save() }
-            TextField("Extra parameters (JSON)", text: $parameters, axis: .vertical)
-                .font(.system(.body, design: .monospaced))
-                .focused($editingParameters)
-                .lineLimit(1...6)
-                .onSubmit { save() }
-            Button(testing ? "Testing…" : "Test") { Task { await test() } }
-                .disabled(testing)
-            if !result.isEmpty { Text(result).textSelection(.enabled) }
+            LabeledContent {
+                TextField("Extra parameters", text: $parameters, prompt: Text("{}"), axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.body, design: .monospaced))
+                    .focused($editingParameters)
+                    .lineLimit(1...6)
+                    .onSubmit { save() }
+            } label: {
+                Text("Extra parameters")
+                Text("JSON merged into each request.")
+            }
+            SettingsTestRow(testing: testing, result: result) { Task { await test() } }
+        } header: {
+            Text("Model")
+        } footer: {
+            Text("A fast model keeps paste latency low. Long dictations are cleaned in parallel parts.")
+                .settingsFooter()
         }
         .onChange(of: editingParameters) { _, focused in if !focused { save() } }
     }

@@ -162,13 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         generalControls.refreshLogin()
         if settingsWindow == nil {
-            let view = SettingsView(app: model, navigation: settingsNavigation, controls: generalControls)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls))
             window.delegate = self
-            window.title = "steno Settings"
-            window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 560, height: 470))
-            window.center()
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)

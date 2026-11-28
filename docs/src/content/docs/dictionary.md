@@ -7,9 +7,9 @@ category: Guides
 
 ## Add a term
 
-Choose **Add Word…** from the waveform menu, or open **Settings → Dictionary**. Enter the spelling you want under **Term**. In **Sounds like**, put each observed mishearing on a separate line. Save to use the entry on the next dictation.
+Choose **Add Word…** from the waveform menu, or open **Settings → Dictionary**. Enter the spelling you want under **Correct spelling**. In **Sounds like**, put each observed mishearing on a separate line. Save to use the entry on the next dictation.
 
-For example, enter `Quorvex` as the term and `core vex` as a variant. “Restart the core vex service” becomes “Restart the Quorvex service” even with cleanup disabled. The Dictionary tab also lets you edit or delete an entry.
+For example, enter `Quorvex` as the term and `core vex` as a variant. “Restart the core vex service” becomes “Restart the Quorvex service” even with cleanup disabled. In the Dictionary pane, double-click an entry to edit it, or select it and click **−** to delete it.
 
 ## How the two corrections work
 

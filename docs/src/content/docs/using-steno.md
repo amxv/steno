@@ -11,6 +11,8 @@ Tap **fn** on its own to record. The tap completes on release, within one second
 
 While recording, steno mutes the current sound output if the device supports software mute or volume control. Music keeps playing silently. Sound returns as soon as you stop or cancel, even while transcription is still running. An output that was already muted stays muted.
 
+You can stop to think mid-sentence. steno shortens any pause longer than one and a half seconds to that length before upload, so dead air costs no transcription time. Shorter pauses stay as recorded, and the timer still counts the full recording.
+
 Press **Esc** during recording or processing to cancel. If you already stopped recording, an upload might already have reached the provider. An accidental tap producing less than 0.3 seconds of audio is discarded.
 
 ## Where the words go
@@ -25,7 +27,7 @@ In **Settings → General**, click **Record…** and press the new shortcut. Cho
 
 Some external keyboards handle fn entirely in hardware. A right modifier is a good choice on those keyboards. Modifier taps also work under Secure Keyboard Entry, where combination shortcuts can stop reaching steno.
 
-**Launch at login** is on the same tab. If macOS requires approval, open **Login Items** from General to allow steno. The toggle reflects the system registration.
+**Launch at login** is in the same pane. If macOS requires approval, open **Login Items** from General to allow steno. The toggle reflects the system registration.
 
 ## Retry and recent text
 

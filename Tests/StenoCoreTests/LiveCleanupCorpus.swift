@@ -2,21 +2,52 @@ import Foundation
 import Testing
 import StenoCore
 
-private struct CorpusCase {
+struct CorpusCase: Decodable {
     let name: String
     let raw: String
     var style: FormattingStyle = .plain
     var vocabulary: [String] = []
     var contains: [String] = []
     var excludes: [String] = []
+    /// Case-sensitive, unlike `excludes`.
+    var exactExcludes: [String] = []
     var capitalized = false
     var question = false
     var words: ClosedRange<Int>?
+
+    init(name: String, raw: String, style: FormattingStyle = .plain, vocabulary: [String] = [], contains: [String] = [],
+         excludes: [String] = [], exactExcludes: [String] = [], capitalized: Bool = false, question: Bool = false,
+         words: ClosedRange<Int>? = nil) {
+        (self.name, self.raw, self.style, self.vocabulary) = (name, raw, style, vocabulary)
+        self.exactExcludes = exactExcludes
+        (self.contains, self.excludes, self.capitalized, self.question, self.words) = (contains, excludes, capitalized, question, words)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, raw, style, vocabulary, contains, excludes, exactExcludes, capitalized, question, minWords, maxWords
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        raw = try c.decode(String.self, forKey: .raw)
+        style = try c.decodeIfPresent(FormattingStyle.self, forKey: .style) ?? .plain
+        vocabulary = try c.decodeIfPresent([String].self, forKey: .vocabulary) ?? []
+        contains = try c.decodeIfPresent([String].self, forKey: .contains) ?? []
+        excludes = try c.decodeIfPresent([String].self, forKey: .excludes) ?? []
+        exactExcludes = try c.decodeIfPresent([String].self, forKey: .exactExcludes) ?? []
+        capitalized = try c.decodeIfPresent(Bool.self, forKey: .capitalized) ?? false
+        question = try c.decodeIfPresent(Bool.self, forKey: .question) ?? false
+        if let low = try c.decodeIfPresent(Int.self, forKey: .minWords) {
+            words = low...(try c.decodeIfPresent(Int.self, forKey: .maxWords) ?? Int.max)
+        }
+    }
 
     func problems(_ output: String) -> [String] {
         var issues = contains.filter { !output.localizedCaseInsensitiveContains($0) }.map { "missing \($0)" }
         issues += vocabulary.filter { !output.contains($0) }.map { "missing exact spelling \($0)" }
         issues += excludes.filter { output.localizedCaseInsensitiveContains($0) }.map { "unexpected \($0)" }
+        issues += exactExcludes.filter { output.contains($0) }.map { "unexpected \($0)" }
         if capitalized && output.first?.isUppercase != true { issues.append("missing initial capital") }
         if question && !output.hasSuffix("?") { issues.append("missing final question mark") }
         if let words, !words.contains(output.split(whereSeparator: \.isWhitespace).count) { issues.append("word count") }
@@ -29,7 +60,7 @@ private let paragraph = """
 Yesterday I walked over to the old station because the delivery driver had called to say that our boxes were waiting by the side entrance. The rain had finally stopped and the light was coming through the trees along the narrow road. I picked up the first box and carried it back to the office while Maya stayed behind to check the labels on the remaining ones. We counted everything twice before signing the receipt because last time one of the small packages had gone missing. When the driver came back we thanked him and asked whether he could make the next delivery on Friday morning so that someone from the team would be there to open the gate.
 """
 private let path = "open the file at slash users slash shared slash project slash sources slash main dot swift and then run swift build dash c release"
-private let cases: [CorpusCase] = [
+private let cases: [CorpusCase] = qualityCases + [
     .init(name: "vocabulary", raw: "Deploy the Querveyx service behind Bouncer, then ask Zainthorle to restart the Tailscale node and tail the Loki logs.",
           vocabulary: ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"], contains: ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"]),
     .init(name: "product vocabulary", raw: "please restart cube pilot before the release",
@@ -69,7 +100,7 @@ func liveCleanupCorpus() async throws {
     let client = CleanupClient(session: await ProviderSessions().session(for: provider.id))
     let ambient = ProcessInfo.processInfo.environment["STENO_LIVE_DICTIONARY"] == "1"
         ? ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"] : []
-    for sample in cases {
+    for sample in try privateCorpusCases() + cases {
         let app: String
         switch sample.style {
         case .plain: app = "Notes"
@@ -78,12 +109,16 @@ func liveCleanupCorpus() async throws {
         }
         let start = ContinuousClock.now
         do {
-            let output = try await client.complete(sample.raw, target: .init(name: app, style: sample.style),
-                                                   vocabulary: sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) },
-                                                   provider: provider, apiKey: key,
-                                                   settings: settings.cleanup)
+            let vocabulary = sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) }
+            let result = try await CleanupRunner.run(sample.raw) { chunk in
+                try await client.complete(chunk, target: .init(name: app, style: sample.style), vocabulary: vocabulary,
+                                          provider: provider, apiKey: key, settings: settings.cleanup)
+            }
+            if let reason = result.skippedReason { Issue.record("\(sample.name): cleanup skipped: \(reason)") }
+            let output = result.text
             let issues = sample.problems(output)
             print("CORPUS \(sample.name) \(issues.isEmpty ? "PASS" : "FAIL") \(start.duration(to: .now))")
+            if ProcessInfo.processInfo.environment["STENO_LIVE_CLEANUP_PRINT"] == "1" { print("OUTPUT \(sample.name): \(output)") }
             if !issues.isEmpty { Issue.record("\(sample.name): \(issues.joined(separator: ", ")). Output: \(output)") }
         } catch { Issue.record("\(sample.name): \(error.localizedDescription)") }
     }

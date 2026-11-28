@@ -9,8 +9,8 @@ category: Operations
 
 - The installer and daily updater request release metadata and app downloads from GitHub. These requests run separately from dictation.
 - **At start**, the primary transcription provider receives a short speech clip bundled with steno as a connection and availability check. If cleanup uses a separate provider, steno also sends an authenticated models request there to open its connection.
-- **At stop**, the selected transcription provider receives the recorded audio as an M4A upload. With fallback enabled, the configured fallback provider can receive the same audio. Cancelling a request cannot recall bytes that already reached a provider.
-- **During cleanup**, the cleanup provider receives the corrected transcript, destination app name, formatting guidance and up to 500 dictionary terms. Turning cleanup off skips this request. Provider retention and billing depend on the service you choose.
+- **At stop**, the selected transcription provider receives the recorded audio as an M4A upload, with pauses longer than one and a half seconds shortened. With fallback enabled, the configured fallback provider can receive the same audio. Cancelling a request cannot recall bytes that already reached a provider.
+- **During cleanup**, the cleanup provider receives the corrected transcript, destination app name, formatting guidance and up to 500 dictionary terms. A long transcript goes out as several concurrent requests, one per part, each carrying the same guidance and terms. Turning cleanup off skips this request. Provider retention and billing depend on the service you choose.
 
 For paste decisions, steno checks accessibility roles and the presence of editing attributes. It does not read the document, selected text or screen contents. The hotkey recognizer runs locally.
 

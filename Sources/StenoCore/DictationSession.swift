@@ -2,10 +2,17 @@ import Foundation
 
 public struct RecordedAudio: Equatable, Sendable {
     public let file: URL
+    /// Captured time, including any silence trimmed from `file`.
     public let duration: TimeInterval
-    public init(file: URL, duration: TimeInterval) {
+    /// Seconds of long pauses left out of `file`.
+    public let trimmedSeconds: TimeInterval
+    /// The untrimmed recording, written only for developer capture.
+    public let originalFile: URL?
+    public init(file: URL, duration: TimeInterval, trimmedSeconds: TimeInterval = 0, originalFile: URL? = nil) {
         self.file = file
         self.duration = duration
+        self.trimmedSeconds = trimmedSeconds
+        self.originalFile = originalFile
     }
 }
 

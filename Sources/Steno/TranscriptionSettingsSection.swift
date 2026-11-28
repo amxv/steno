@@ -12,17 +12,27 @@ struct TranscriptionSettingsSection: View {
     private var selection: TranscriptionModel? { isFallback ? config.fallback : config.primary }
 
     var body: some View {
-        Section(isFallback ? "Fallback transcription" : "Transcription") {
+        Section {
             if isFallback {
-                Toggle("Use a fallback model", isOn: Binding(get: { selection != nil }, set: { setEnabled($0) }))
+                Toggle(isOn: Binding(get: { selection != nil }, set: { setEnabled($0) })) {
+                    Text("Use a fallback model")
+                    Text("Race a second model when the primary is slow or fails.")
+                }
             }
             if let selection {
                 ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { selection.providerID }, set: {
                     _ = save(providerID: $0)
                 }), model: $draft, knownModels: TranscriptionSettings.knownModels) { _ = save() }
-                Button(testing ? "Testing…" : "Test") { Task { await test() } }.disabled(testing)
+                SettingsTestRow(testing: testing, result: result) { Task { await test() } }
+            } else if !result.isEmpty {
+                SettingsMessage(result)
             }
-            if !result.isEmpty { Text(result).textSelection(.enabled) }
+        } header: {
+            Text(isFallback ? "Fallback" : "Primary model")
+        } footer: {
+            Text(isFallback ? "The first model to answer supplies the transcript."
+                 : "Long pauses are shortened before upload, so thinking time costs no transcription time.")
+                .settingsFooter()
         }
         .onChange(of: selection, initial: true) { _, selected in draft = selected?.model ?? ""; result = "" }
     }

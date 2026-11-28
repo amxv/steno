@@ -23,15 +23,20 @@ public final class AudioFileWriter {
 
     private let url: URL
     private var file: AVAudioFile?
+    /// An untrimmed copy for developer capture. Its failures never affect the recording.
+    private var original: AVAudioFile?
+    private var trimmer: SilenceTrimmer?
     private var converter: AVAudioConverter?
     private let outputFormat: AVAudioFormat
-    private var framesWritten = 0
+    /// Frames out of the converter, before silence trimming.
+    private var convertedFrames = 0
     private var capturedSeconds = 0.0
     private var capturedFrames: Int { min(limit, Int((capturedSeconds * outputFormat.sampleRate).rounded())) }
     private var nextMeterFrame = 0
     private let limit = 600 * 16_000
 
-    public init(url: URL) throws {
+    /// `trimSilence` shortens long pauses in `url`. `originalURL` also receives the untrimmed audio.
+    public init(url: URL, trimSilence: Bool = true, originalURL: URL? = nil) throws {
         self.url = url
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000,
@@ -40,6 +45,8 @@ public final class AudioFileWriter {
         let file = try AVAudioFile(forWriting: url, settings: settings)
         self.file = file
         self.outputFormat = file.processingFormat
+        if trimSilence { trimmer = SilenceTrimmer(sampleRate: outputFormat.sampleRate) }
+        if let originalURL { original = try? AVAudioFile(forWriting: originalURL, settings: settings) }
     }
 
     public func append(_ input: AVAudioPCMBuffer) throws -> Progress {
@@ -65,9 +72,9 @@ public final class AudioFileWriter {
             }
             guard status != .error else { throw error ?? RecordingError.conversionFailed }
             try write(converted)
-            if framesWritten >= nextMeterFrame, let samples = converted.floatChannelData?[0], converted.frameLength > 0 {
+            if convertedFrames >= nextMeterFrame, let samples = converted.floatChannelData?[0], converted.frameLength > 0 {
                 let count = Int(converted.frameLength)
-                nextMeterFrame = framesWritten + 1_600
+                nextMeterFrame = convertedFrames + 1_600
                 return progress(meter: SpeechMeter.measure(UnsafeBufferPointer(start: samples, count: count)))
             }
         }
@@ -80,10 +87,23 @@ public final class AudioFileWriter {
     }
 
     private func write(_ converted: AVAudioPCMBuffer) throws {
-        converted.frameLength = min(converted.frameLength, AVAudioFrameCount(capturedFrames - framesWritten))
-        if converted.frameLength > 0 {
+        converted.frameLength = min(converted.frameLength, AVAudioFrameCount(capturedFrames - convertedFrames))
+        guard converted.frameLength > 0 else { return }
+        convertedFrames += Int(converted.frameLength)
+        if original != nil {
+            do { try original?.write(from: converted) } catch { original = nil }
+        }
+        guard let samples = converted.floatChannelData?[0] else { return try file?.write(from: converted) ?? () }
+        switch trimmer?.route(UnsafeBufferPointer(start: samples, count: Int(converted.frameLength))) ?? .keep {
+        case .keep: try file?.write(from: converted)
+        case .hold: break
+        case .resume(let held):
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(held.count)),
+                  let target = buffer.floatChannelData?[0] else { throw RecordingError.conversionFailed }
+            held.withUnsafeBufferPointer { target.update(from: $0.baseAddress!, count: held.count) }
+            buffer.frameLength = AVAudioFrameCount(held.count)
+            try file?.write(from: buffer)
             try file?.write(from: converted)
-            framesWritten += Int(converted.frameLength)
         }
     }
 
@@ -91,7 +111,7 @@ public final class AudioFileWriter {
         guard let converter else { return }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: 4096)
         else { throw RecordingError.conversionFailed }
-        while framesWritten < capturedFrames {
+        while convertedFrames < capturedFrames {
             var error: NSError?
             let status = converter.convert(to: buffer, error: &error) { _, status in
                 status.pointee = .endOfStream
@@ -104,8 +124,10 @@ public final class AudioFileWriter {
     }
 
     public func finish() throws -> RecordedAudio {
-        defer { file = nil } // Finalize AAC packets and the M4A container.
+        defer { file = nil; original = nil } // Finalize AAC packets and the M4A containers.
         try drainConverter()
-        return RecordedAudio(file: url, duration: progress(meter: nil).duration)
+        trimmer?.finish()
+        return RecordedAudio(file: url, duration: progress(meter: nil).duration,
+                             trimmedSeconds: trimmer?.trimmedSeconds ?? 0, originalFile: original?.url)
     }
 }

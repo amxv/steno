@@ -6,19 +6,30 @@ struct ProviderSettingsSection: View {
     @State private var editor: ProviderDraft?
 
     var body: some View {
-        Section("Providers") {
+        Section {
             ForEach(app.settings.providers) { provider in
-                HStack {
-                    VStack(alignment: .leading) {
+                HStack(spacing: 10) {
+                    Image(systemName: "server.rack")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(provider.name)
-                        Text(provider.baseURL.absoluteString).font(.caption).foregroundStyle(.secondary)
+                        Text(provider.baseURL.absoluteString).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
                     Button("Edit…") { editor = ProviderDraft(provider) }
                 }
             }
-            Button("Add Provider…") { editor = ProviderDraft(nil) }
+        } header: {
+            Text("OpenAI-compatible providers")
+        } footer: {
+            HStack(alignment: .firstTextBaseline) {
+                Text("API keys are stored in your login Keychain.").settingsFooter()
+                Button("Add Provider…") { editor = ProviderDraft(nil) }
+            }
         }
         .sheet(item: $editor) { draft in ProviderEditor(app: app, draft: draft) }
     }
@@ -52,25 +63,36 @@ private struct ProviderEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(draft.provider == nil ? "Add Provider" : "Edit Provider").font(.headline)
+        VStack(spacing: 0) {
             Form {
-                TextField("Name", text: $name)
-                TextField("Base URL", text: $baseURL, prompt: Text("https://example.com/v1"))
-                SecureField("API key", text: $key, prompt: Text(hasKey ? "Keep saved key" : "Enter API key"))
+                Section {
+                    TextField("Name", text: $name, prompt: Text("DeepInfra"))
+                    TextField("Base URL", text: $baseURL, prompt: Text("https://example.com/v1"))
+                    SecureField("API key", text: $key, prompt: Text(hasKey ? "Keep saved key" : "Enter API key"))
+                } header: {
+                    Text(draft.provider == nil ? "Add Provider" : "Edit Provider").font(.headline)
+                } footer: {
+                    Text("Include the API prefix. steno appends audio/transcriptions or chat/completions.").settingsFooter()
+                }
+                if !message.isEmpty { SettingsMessage(message) }
             }
-            if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            Divider()
             HStack {
                 if app.settings.providers.contains(where: { $0.id == draft.id }) {
                     Button("Delete Provider", role: .destructive) { Task { await commit(delete: true) } }
                 }
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") { Task { await commit(delete: false) } }.keyboardShortcut(.defaultAction)
             }
+            .padding(16)
         }
         .disabled(busy)
-        .padding(20).frame(width: 460)
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
         .task {
             guard draft.provider != nil else { return }
             do { hasKey = try await app.secrets.key(for: draft.id) != nil }

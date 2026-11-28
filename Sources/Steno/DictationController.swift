@@ -14,6 +14,8 @@ final class DictationController {
     private var task: Task<Void, Never>?
     private var recorder: AudioRecorder?
     private var currentFile: URL?
+    private var currentOriginal: URL?
+    private var capture: DeveloperCaptureDraft?
     private let probe = RecordingProbe()
     private var pipeline: TranscriptionPipeline?
     private var keyRejected = false
@@ -53,11 +55,12 @@ final class DictationController {
     }
 
     private func removeCurrentFile() {
-        if let currentFile, FileManager.default.fileExists(atPath: currentFile.path) {
-            do { try FileManager.default.removeItem(at: currentFile) }
+        for file in [currentFile, currentOriginal].compactMap(\.self) where FileManager.default.fileExists(atPath: file.path) {
+            do { try FileManager.default.removeItem(at: file) }
             catch { log.error("Unable to remove temporary recording") }
         }
         currentFile = nil
+        currentOriginal = nil
     }
 
     private func send(_ event: DictationSession.Event) {
@@ -110,8 +113,17 @@ final class DictationController {
                     if result.reply.text.isEmpty { timing?.delivery = "empty_transcript" }
                     rawTranscript = result.reply.text
                     durationSeconds = audio.duration
+                    let corrected = model.correct(result.reply.text)
+                    if DeveloperCapture.isEnabled() {
+                        // The draft takes the files; reset archives them after delivery.
+                        capture = DeveloperCaptureDraft(audio: audio, transcription: upload.settings.transcription,
+                            reply: result.reply, corrected: corrected, cleanup: model.settings.cleanup,
+                            vocabularyTerms: min(500, model.entries.count { !$0.term.isEmpty }))
+                        currentFile = nil
+                        currentOriginal = nil
+                    }
                     removeCurrentFile()
-                    send(.transcribed(model.correct(result.reply.text), cleanupEnabled: model.settings.cleanup.enabled))
+                    send(.transcribed(corrected, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
                     send(.failure(error.localizedDescription))
@@ -129,6 +141,7 @@ final class DictationController {
                     timing?.cleanupStart = nil
                     timing?.cleanupSeconds = reply.seconds
                     timing?.cleanup = reply.result.outcome.rawValue
+                    capture?.cleaned = reply.result
                     send(.cleaned(reply.result.text, skipped: reply.result.skippedReason != nil))
                 } catch {
                     guard generation == token else { return }
@@ -137,6 +150,7 @@ final class DictationController {
                 }
             }
         case .deliver(let text):
+            capture?.delivered = text
             NSPasteboard.general.clearContents()
             guard NSPasteboard.general.setString(text, forType: .string) else {
                 log.error("Delivery failed to write the clipboard, pastePosted=false")
@@ -173,6 +187,8 @@ final class DictationController {
             if let audio = try? recorder?.stop() { timing?.measure(audio) }
             recorder = nil
             timing?.write(to: log)
+            capture?.save(timing: timing, target: target, log: log)
+            capture = nil
             timing = nil
             if currentFile != session.recordingForRetry?.file { removeCurrentFile() }
             hud.hide()
@@ -212,13 +228,16 @@ final class DictationController {
     }
 
     private func startRecorder() {
-        let file = directory.appending(path: "\(UUID().uuidString).m4a")
+        let name = UUID().uuidString
+        let file = directory.appending(path: "\(name).m4a")
+        let original = DeveloperCapture.isEnabled() ? directory.appending(path: "\(name)-original.m4a") : nil
         let token = generation
         currentFile = file
+        currentOriginal = original
         let recorder = AudioRecorder()
         self.recorder = recorder
         do {
-            try recorder.start(file: file, toggleTime: toggleTime) { [weak self] event in
+            try recorder.start(file: file, originalFile: original, toggleTime: toggleTime) { [weak self] event in
                 Task { @MainActor in
                     guard let self, self.generation == token, self.session.state == .recording else { return }
                     switch event {

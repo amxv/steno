@@ -80,11 +80,12 @@ final class AudioRecorder {
                                                           mScope: kAudioObjectPropertyScopeGlobal,
                                                           mElement: kAudioObjectPropertyElementMain)
 
-    func start(file: URL, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
+    func start(file: URL, originalFile: URL? = nil, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.unsupportedFormat }
-        let sink = CaptureSink(writer: try AudioFileWriter(url: file), toggleTime: toggleTime, emit: emit)
+        let writer = try AudioFileWriter(url: file, originalURL: originalFile)
+        let sink = CaptureSink(writer: writer, toggleTime: toggleTime, emit: emit)
         self.sink = sink
         input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, time in
             sink.receive(buffer, at: time)
@@ -122,7 +123,7 @@ final class AudioRecorder {
         defer { sink = nil }
         guard let recording = try sink?.finish() else { return nil }
         let bytes = (try? recording.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        audioLog.info("Recorder stopped, \(recording.duration, privacy: .public) seconds, \(bytes, privacy: .public) bytes")
+        audioLog.info("Recorder stopped, \(recording.duration, privacy: .public) seconds, \(recording.trimmedSeconds, privacy: .public) seconds of pauses trimmed, \(bytes, privacy: .public) bytes")
         return recording
     }
 }

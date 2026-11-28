@@ -1,8 +1,6 @@
 import SwiftUI
 import StenoCore
 
-enum SettingsTab { case general, models, dictionary }
-
 final class SettingsNavigation: ObservableObject {
     @Published var tab = SettingsTab.general
     @Published var dictionaryDraft: DictionaryEntry?
@@ -20,40 +18,78 @@ struct DictionaryTab: View {
     @State private var errorMessage = ""
 
     var body: some View {
-        VStack(alignment: .leading) {
-            List(app.entries, selection: $selection) { entry in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.term)
-                    if !entry.soundsLike.isEmpty {
-                        Text(entry.soundsLike.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Words steno should always spell your way. Each entry fixes its sound-alikes on every transcript, even with cleanup off, and guides cleanup toward the term.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                List(app.entries, selection: $selection) { entry in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(entry.term)
+                        Spacer(minLength: 16)
+                        Text(entry.soundsLike.isEmpty ? "No sound-alikes" : entry.soundsLike.joined(separator: ", "))
+                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    }
+                    .padding(.vertical, 2)
+                    .tag(entry.id)
+                }
+                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                .contextMenu(forSelectionType: UUID.self) { ids in
+                    if let id = ids.first {
+                        Button("Edit…") { edit(id) }
+                        Button("Delete", role: .destructive) { delete(id) }
+                    }
+                } primaryAction: { ids in
+                    if let id = ids.first { edit(id) }
+                }
+                .overlay {
+                    if app.entries.isEmpty {
+                        ContentUnavailableView {
+                            Label("No Words", systemImage: "character.book.closed")
+                        } description: {
+                            Text("Add names, jargon and product terms you use often.")
+                        } actions: {
+                            Button("Add Word…") { navigation.addWord() }
+                        }
                     }
                 }
-                .tag(entry.id)
-            }
-            .overlay {
-                if app.entries.isEmpty {
-                    ContentUnavailableView("No dictionary entries", systemImage: "character.book.closed")
+                HStack(spacing: 0) {
+                    Button { navigation.addWord() } label: { Image(systemName: "plus").frame(width: 24, height: 20) }
+                        .help("Add Word")
+                    Divider().frame(height: 16)
+                    Button { if let selection { delete(selection) } } label: { Image(systemName: "minus").frame(width: 24, height: 20) }
+                        .help("Delete Word")
+                        .disabled(selection == nil)
+                    Spacer()
+                    Button("Edit…") { if let selection { edit(selection) } }
+                        .disabled(selection == nil)
+                        .padding(.trailing, 4)
                 }
+                .buttonStyle(.borderless)
+                .padding(4)
+                .background(.background.secondary)
+                .overlay(alignment: .top) { Divider() }
             }
-            HStack {
-                Button("Add Word…") { navigation.addWord() }
-                Button("Edit…") { navigation.dictionaryDraft = app.entries.first { $0.id == selection } }
-                    .disabled(selection == nil)
-                Button("Delete") {
-                    do {
-                        try app.updateDictionary { $0.removeAll { $0.id == selection } }
-                        selection = nil
-                        errorMessage = ""
-                    } catch { errorMessage = error.localizedDescription }
-                }
-                .disabled(selection == nil)
-            }
-            if !errorMessage.isEmpty { Text(errorMessage) }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
+            if !errorMessage.isEmpty { SettingsMessage(errorMessage) }
         }
-        .padding()
+        .padding(20)
         .sheet(item: $navigation.dictionaryDraft) { entry in
             DictionaryEditor(app: app, entry: entry)
         }
+    }
+
+    private func edit(_ id: UUID) {
+        navigation.dictionaryDraft = app.entries.first { $0.id == id }
+    }
+
+    private func delete(_ id: UUID) {
+        do {
+            try app.updateDictionary { $0.removeAll { $0.id == id } }
+            if selection == id { selection = nil }
+            errorMessage = ""
+        } catch { errorMessage = error.localizedDescription }
     }
 }
 
@@ -74,22 +110,38 @@ private struct DictionaryEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(entry.term.isEmpty ? "Add Word" : "Edit Word").font(.headline)
-            LabeledContent("Correct spelling") {
-                TextField("Term", text: $term).labelsHidden().focused($editingTerm)
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TextField("Correct spelling", text: $term, prompt: Text("Quorvex")).focused($editingTerm)
+                } header: {
+                    Text(entry.term.isEmpty ? "Add Word" : "Edit Word").font(.headline)
+                }
+                Section {
+                    TextEditor(text: $variants)
+                        .font(.body)
+                        .frame(height: 72)
+                        .scrollContentBackground(.hidden)
+                } header: {
+                    Text("Sounds like")
+                } footer: {
+                    Text("One per line, as the transcript spells it, for example “core vex”.").settingsFooter()
+                }
+                if !errorMessage.isEmpty { SettingsMessage(errorMessage) }
             }
-            Text("Sounds like (one per line)")
-            TextEditor(text: $variants).frame(height: 80).border(.separator)
-            if !errorMessage.isEmpty { Text(errorMessage) }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            Divider()
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") { save() }.keyboardShortcut(.defaultAction)
                     .disabled(term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(16)
         }
-        .padding(20).frame(width: 420)
+        .frame(width: 440)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { editingTerm = true }
     }
 

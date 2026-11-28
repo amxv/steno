@@ -70,24 +70,80 @@ struct GeneralSettingsSection: View {
     @ObservedObject var controls: GeneralSettingsControls
 
     var body: some View {
-        LabeledContent("Dictation hotkey") {
-            Text(HotkeyLabel.describe(app.settings.hotkey))
-            Button(controls.capturing ? "Cancel" : "Record…") {
-                if controls.capturing { controls.cancel() } else { controls.begin() }
+        Section {
+            LabeledContent {
+                HStack(spacing: 10) {
+                    if controls.capturing {
+                        Text("Press a shortcut…").foregroundStyle(.secondary)
+                    } else {
+                        KeyCap(text: HotkeyLabel.describe(app.settings.hotkey))
+                    }
+                    Button(controls.capturing ? "Cancel" : "Record…") {
+                        if controls.capturing { controls.cancel() } else { controls.begin() }
+                    }
+                }
+            } label: {
+                Text("Dictation shortcut")
+                Text(controls.capturing ? "Press a shortcut, or press Escape to cancel." : "Tap to start recording, then tap again to paste.")
             }
+            if !controls.message.isEmpty { SettingsMessage(controls.message) }
+        } header: {
+            Text("Dictation")
+        } footer: {
+            Text("With Secure Keyboard Entry on, modifier taps still work. Key combinations need it off.")
+                .settingsFooter()
         }
-        if controls.capturing { Text("Press a shortcut, or press Escape to cancel.") }
-        Text("With Secure Keyboard Entry active, modifier taps still work. Key combinations require Secure Keyboard Entry to be off.")
-            .font(.caption).foregroundStyle(.secondary)
-        Toggle("Launch at login", isOn: Binding(get: { controls.loginStatus == .enabled }, set: { controls.setLogin($0) }))
-        if controls.loginStatus == .requiresApproval {
-            Text("Allow steno in Login Items to finish enabling launch at login.")
-            HStack {
-                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-                Button("Cancel Request") { controls.setLogin(false) }
+        Section {
+            Toggle(isOn: Binding(get: { controls.loginStatus == .enabled }, set: { controls.setLogin($0) })) {
+                Text("Launch at login")
+                Text("Keep steno in the menu bar after you log in.")
             }
+            if controls.loginStatus == .requiresApproval {
+                LabeledContent {
+                    HStack {
+                        Button("Cancel Request") { controls.setLogin(false) }
+                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                } label: {
+                    Text("Approval needed")
+                    Text("Allow steno in Login Items to finish enabling launch at login.")
+                }
+            }
+        } header: {
+            Text("Startup")
         }
-        if !controls.message.isEmpty { Text(controls.message) }
+    }
+}
+
+/// The current shortcut, drawn like a key on the keyboard.
+struct KeyCap: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(.body, design: .rounded).weight(.medium))
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.separator))
+    }
+}
+
+/// An inline error or status message inside a settings section.
+struct SettingsMessage: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+    }
+}
+
+extension Text {
+    func settingsFooter() -> some View {
+        font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -77,3 +77,49 @@ private func response(_ request: URLRequest, _ status: Int, _ json: String) -> (
     #expect(try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(body)) == body)
     #expect(throws: DecodingError.self) { try JSONDecoder().decode([String: JSONValue].self, from: Data("[]".utf8)) }
 }
+
+@Test func normalizesSpeechPauseMarksBeforeCleanup() {
+    #expect(CleanupPrompt.normalize("Well  we shipped it.  Um...  we...  never  tested it…") == "Well we shipped it. Um we never tested it")
+    #expect(CleanupPrompt.normalize("version 3.5 and v1.2.3") == "version 3.5 and v1.2.3")
+    let prompt = CleanupPrompt.system(target: .init(name: "Notes", style: .plain), vocabulary: ["Papertrail"])
+    #expect(prompt.contains("Notes. Plain text only") && prompt.hasSuffix("using the vocabulary terms."))
+    #expect(prompt.contains("- Papertrail"))
+}
+
+@Test func longTranscriptsCleanInSentenceAlignedParallelChunks() async throws {
+    let sentence = "the quick brown fox jumps over the lazy dog again and again today."
+    let long = Array(repeating: sentence, count: 20).joined(separator: "  ")
+    let seen = Seen()
+    let result = try await CleanupRunner.run(long) { chunk in
+        await seen.add(chunk)
+        return chunk.uppercased()
+    }
+    let chunks = await seen.chunks
+    #expect(chunks.count == 3 && chunks.allSatisfy { $0.hasSuffix(".") })
+    #expect(result.outcome == .completed && result.text == CleanupPrompt.normalize(long).uppercased())
+
+    let short = try await CleanupRunner.run("um hi there") { _ in "Hi there." }
+    #expect(short.text == "Hi there." && short.outcome == .completed)
+    let unpunctuated = Array(repeating: "word", count: 200).joined(separator: " ")
+    let whole = Seen()
+    _ = try await CleanupRunner.run(unpunctuated) { chunk in await whole.add(chunk); return chunk }
+    #expect(await whole.chunks.count == 1)
+}
+
+@Test func chunkFailuresFallBackPerChunkOrToTheOriginalText() async throws {
+    let long = Array(repeating: "the quick brown fox jumps over the lazy dog again and again today.", count: 20).joined(separator: "  ")
+    let calls = Seen()
+    let partial = try await CleanupRunner.run(long) { chunk in
+        await calls.add(chunk)
+        return await calls.chunks.count == 1 ? "<transcript>" : chunk.uppercased()
+    }
+    #expect(partial.outcome == .guardRejected && partial.skippedReason != nil)
+    #expect(partial.text.contains("the quick") && partial.text.contains("THE QUICK"))
+    let failed = try await CleanupRunner.run(long) { _ in throw ProviderError.timeout }
+    #expect(failed.outcome == .timeout && failed.text == long)
+}
+
+private actor Seen {
+    var chunks: [String] = []
+    func add(_ chunk: String) { chunks.append(chunk) }
+}

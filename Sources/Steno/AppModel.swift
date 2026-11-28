@@ -109,9 +109,9 @@ final class AppModel: ObservableObject {
         let start = ContinuousClock.now
         let config = settings.cleanup
         let vocabulary = entries.map(\.term).filter { !$0.isEmpty }
-        let result = try await CleanupGuard.run(input: text) {
-            let endpoint = try await connection(for: config.providerID)
-            return try await CleanupClient(session: endpoint.session).complete(text, target: target, vocabulary: vocabulary,
+        let result = try await CleanupRunner.run(text) { @MainActor chunk in
+            let endpoint = try await self.connection(for: config.providerID)
+            return try await CleanupClient(session: endpoint.session).complete(chunk, target: target, vocabulary: vocabulary,
                 provider: endpoint.provider, apiKey: endpoint.key, settings: config)
         }
         let elapsed = start.duration(to: .now).components

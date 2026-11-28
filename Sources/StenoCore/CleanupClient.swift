@@ -14,7 +14,7 @@ public struct CleanupClient: Sendable {
         body["stream"] = .bool(false)
         body["messages"] = .array([
             .object(["role": .string("system"), "content": .string(CleanupPrompt.system(target: target, vocabulary: vocabulary))]),
-            .object(["role": .string("user"), "content": .string("<transcript>\n\(transcript)\n</transcript>")])
+            .object(["role": .string("user"), "content": .string("<transcript>\n\(CleanupPrompt.normalize(transcript))\n</transcript>")])
         ])
         guard settings.timeoutSeconds > 0, settings.timeoutSeconds.isFinite else { throw ProviderError.timeout }
         var request = URLRequest(url: provider.baseURL.appending(path: "chat/completions"))
