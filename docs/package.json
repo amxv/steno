@@ -16,5 +16,9 @@
     "astro": "^7.0.3",
     "typescript": "^5.9.2",
     "zuedocs": "^0.1.31"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0"
   }
 }

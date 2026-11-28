@@ -1,25 +1,92 @@
 ---
-import BaseLayout from "zuedocs/layouts/BaseLayout.astro";
-import { primaryNav, siteConfig } from "../data/docs";
----
+import "@fontsource/instrument-serif/latin-400.css";
+import "@fontsource/instrument-serif/latin-400-italic.css";
+import "@fontsource-variable/dm-sans/wght.css";
+import DictationSample from "../components/DictationSample.astro";
+import { siteConfig } from "../data/docs";
+import "../styles/landing.css";
 
-<BaseLayout title="steno | Dictation for macOS" description={siteConfig.description} siteConfig={siteConfig} primaryNav={primaryNav}>
-  <section class="hero shell">
-    <div class="hero__copy">
-      <h1>Dictate into the field where you’re writing.</h1>
-      <p class="hero__lede">Tap fn, speak, then tap again. steno transcribes your words, applies your dictionary and pastes the result. A copy stays on your clipboard.</p>
-      <div class="hero__actions">
-        <a class="button button--solid" href="/docs/quickstart">Install steno</a>
-        <a class="button button--ghost" href="/docs">Browse the docs</a>
-      </div>
-    </div>
-    <aside class="hero__panel">
-      <h2>Build from source</h2>
-      <p>Apple silicon · macOS 26+ · Xcode 26 · just</p>
-      <div class="hero__terminal">
-        <span>$ just setup-signing</span>
-        <span>$ just install</span>
-      </div>
-    </aside>
-  </section>
-</BaseLayout>
+const title = "steno | Menu bar dictation for macOS";
+const description = "Tap fn to dictate into the app where you’re writing. Set your own vocabulary, choose a transcription provider and paste the finished text at your cursor.";
+const features = [
+  {
+    title: "Dictate across apps",
+    body: "Tap fn or set your own shortcut. Move to another field while speaking. When the text is ready, steno pastes at the cursor and keeps a copy on your clipboard.",
+    link: "/docs/using-steno"
+  },
+  {
+    title: "Teach it your vocabulary",
+    body: "Give steno a name and the words it gets mistaken for. Your dictionary fixes the spelling locally on every transcript, even with cleanup turned off.",
+    link: "/docs/dictionary"
+  },
+  {
+    title: "Choose your models",
+    body: "Bring a key for DeepInfra or another OpenAI-compatible provider. Pick models for speech and optional cleanup, with a fallback for slow transcriptions.",
+    link: "/docs/models"
+  },
+  {
+    title: "Find your last thought",
+    body: "Copy a recent transcript from the menu bar. Your Mac keeps up to 50 entries, and you can clear them at any time.",
+    link: "/docs/privacy"
+  }
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={new URL("/", Astro.site)} />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <meta property="og:title" content={title} />
+    <meta property="og:site_name" content={siteConfig.name} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={new URL("/", Astro.site)} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL("/og/index.png", Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap">
+      <a href="/" class="wordmark" aria-label="steno home"><img src="/favicon.svg" alt="" width="32" height="32" />steno</a>
+      <nav aria-label="Main navigation">
+        <a href="/docs">Docs</a>
+        <a href={siteConfig.repoUrl}>GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main id="main" class="wrap">
+      <section class="intro" aria-labelledby="headline">
+        <div class="intro-copy">
+          <p class="label"><span class="indicator" aria-hidden="true"></span>Menu bar dictation for macOS</p>
+          <h1 id="headline">Your voice,<br /><em>at the cursor.</em></h1>
+          <p class="lede">Tap <kbd>fn</kbd>, speak, then tap again. steno turns your words into text and pastes them right where you’re writing.</p>
+          <a class="action" href="/docs/quickstart">Install from source <span aria-hidden="true">→</span></a>
+          <p class="requirements">Apple silicon · macOS 26+</p>
+        </div>
+        <DictationSample />
+      </section>
+      <section class="features" aria-labelledby="feature-heading">
+        <div>
+          <h2 id="feature-heading">Inside steno.</h2>
+          <a class="guide-link" href="/docs">Browse the guides <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="guide-list">
+          {features.map(({ title, body, link }) => (
+            <article>
+              <h3><a href={link}>{title}<span aria-hidden="true">↗</span></a></h3>
+              <p>{body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="wordmark" href="/" aria-label="steno home">steno</a>
+      <a href="/docs/privacy">Privacy and storage <span aria-hidden="true">→</span></a>
+    </footer>
+  </body>
+</html>
