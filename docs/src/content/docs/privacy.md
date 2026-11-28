@@ -1,0 +1,22 @@
+---
+title: Privacy and storage
+description: See which requests carry audio or text and how long local files are kept.
+order: 5
+category: Operations
+---
+
+## What leaves the Mac
+
+- **At start**, the primary transcription provider receives a short speech clip bundled with steno as a connection and availability check. If cleanup uses a separate provider, steno also sends an authenticated models request there to open its connection.
+- **At stop**, the selected transcription provider receives the recorded audio as an M4A upload. With fallback enabled, the configured fallback provider can receive the same audio. Cancelling a request cannot recall bytes that already reached a provider.
+- **During cleanup**, the cleanup provider receives the corrected transcript, destination app name, formatting guidance and up to 500 dictionary terms. Turning cleanup off skips this request. Provider retention and billing depend on the service you choose.
+
+For paste decisions, steno checks accessibility roles and the presence of editing attributes. It does not read the document, selected text or screen contents. The hotkey recognizer runs locally.
+
+## Local files and keys
+
+The **steno** folder in your user Library's **Application Support** contains `settings.json`, `dictionary.json` and `history.json`. History holds up to 50 delivered transcripts, including the raw text, final text, app name, date and recording duration. Choose **Recent → Clear History** to remove those entries.
+
+API keys live in the login Keychain under the service `com.amxv.steno.provider-key`, with a separate account per provider. Keys stay out of settings and timing logs. The timing log records sizes, durations, the model that answered and the delivery outcome.
+
+Audio lives in the temporary `steno-recordings` folder while needed. Successful transcription or cancellation deletes the file. A failed transcription retains it for retry until success, a new recording or quit. Startup clears stale temporary recordings. The clipboard keeps the delivered text independently of local history.

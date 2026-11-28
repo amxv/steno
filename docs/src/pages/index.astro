@@ -1,0 +1,25 @@
+---
+import BaseLayout from "zuedocs/layouts/BaseLayout.astro";
+import { primaryNav, siteConfig } from "../data/docs";
+---
+
+<BaseLayout title="steno | Dictation for macOS" description={siteConfig.description} siteConfig={siteConfig} primaryNav={primaryNav}>
+  <section class="hero shell">
+    <div class="hero__copy">
+      <h1>Dictate into the field where you’re writing.</h1>
+      <p class="hero__lede">Tap fn, speak, then tap again. steno transcribes your words, applies your dictionary and pastes the result. A copy stays on your clipboard.</p>
+      <div class="hero__actions">
+        <a class="button button--solid" href="/docs/quickstart">Install steno</a>
+        <a class="button button--ghost" href="/docs">Browse the docs</a>
+      </div>
+    </div>
+    <aside class="hero__panel">
+      <h2>Build from source</h2>
+      <p>Apple silicon · macOS 26+ · Xcode 26 · just</p>
+      <div class="hero__terminal">
+        <span>$ just setup-signing</span>
+        <span>$ just install</span>
+      </div>
+    </aside>
+  </section>
+</BaseLayout>
