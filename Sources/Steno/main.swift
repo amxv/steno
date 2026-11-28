@@ -52,10 +52,29 @@ do {
     } else if args == ["--check"] {
         let model = try AppModel()
         print("version: \(stenoVersion)\nsignature: \(signatureKind())")
+        let status = PermissionStatus()
+        print("Accessibility: \(status.accessibility ? "granted" : "not granted")")
+        print("Microphone: \(status.microphoneText)")
+        print("AppleFnUsageType: \(status.fnUsage.map(String.init) ?? "system default")")
+        let probe = EventTapMonitor(binding: model.settings.hotkey)
+        probe.start()
+        print("Event tap created and enabled: \(probe.isEnabled ? "yes" : "no")")
+        probe.stop()
         for provider in model.settings.providers {
             let stored = try await model.secrets.key(for: provider.id) != nil
             print("\(provider.name) key: \(stored ? "stored" : "missing")")
         }
+    } else if args.first == "--hotkey-monitor" {
+        let seconds: Int
+        if args.count == 1 { seconds = 10 }
+        else if args.count == 3, args[1] == "--seconds", let value = Int(args[2]), value > 0 { seconds = value }
+        else { fail("Usage: --hotkey-monitor [--seconds <positive integer>]") }
+        let monitor = EventTapMonitor(binding: try SettingsStore().load().hotkey, diagnostics: true)
+        monitor.start()
+        guard monitor.isEnabled else { monitor.stop(); fail("Hotkey unavailable. Check Accessibility in Permissions.") }
+        print("Monitoring hotkey for \(seconds) seconds")
+        try await Task.sleep(for: .seconds(seconds))
+        monitor.stop()
     } else if args.count == 2, args[0] == "--set-provider-key" {
         let model = try AppModel()
         let provider = try model.settings.provider(id: args[1])

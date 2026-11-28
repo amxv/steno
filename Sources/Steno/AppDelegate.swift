@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
     private let model: AppModel
     private let dictation: DictationController
+    private let permissions = Permissions()
+    private var permissionsWindow: NSWindow?
+    private var permissionTimer: Timer?
+    private var eventTap: EventTapMonitor?
     private var toggleItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
@@ -23,7 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
-        dictation.onStateChange = { [weak self] in self?.refreshDictationMenu() }
+        dictation.onStateChange = { [weak self] in
+            guard let self else { return }
+            eventTap?.setDictationActive(dictation.session.state != .idle)
+            refreshDictationMenu()
+        }
         dictation.onMissingKey = { [weak self] in self?.openSettings() }
         // Give an installer-requested quit the same cleanup path as the Quit menu item.
         signal(SIGTERM, SIG_IGN)
@@ -31,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         source.setEventHandler { NSApp.terminate(nil) }
         source.resume()
         terminationSignal = source
+        refreshPermissions()
         if startupCheck {
             print("steno \(stenoVersion) startup OK")
             NSApp.terminate(nil)
@@ -47,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem?.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
         menu.addItem(withTitle: "steno \(stenoVersion)", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit steno", action: #selector(NSApplication.terminate(_:)),
@@ -54,9 +64,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         refreshDictationMenu()
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPermissions() }
+        }
+        if !permissions.status.accessibility || permissions.status.microphone != .authorized || permissions.tapUnavailable {
+            openPermissions()
+        }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { dictation.cancel() }
+    func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
+        eventTap?.stop()
+        dictation.cancel()
+    }
+
+    private func refreshPermissions() {
+        permissions.refresh()
+        if permissions.status.accessibility {
+            if eventTap == nil {
+                let monitor = EventTapMonitor(binding: model.settings.hotkey) { [weak self] intent in
+                    guard let self, !startupCheck else { return }
+                    switch intent {
+                    case .toggle: dictation.toggle()
+                    case .cancel: dictation.cancel()
+                    }
+                }
+                monitor.setDictationActive(dictation.session.state != .idle)
+                monitor.start()
+                eventTap = monitor
+            }
+        } else {
+            eventTap?.stop()
+            eventTap = nil
+        }
+        permissions.tapUnavailable = permissions.status.accessibility && eventTap?.isEnabled != true
+    }
+
+    @objc private func openPermissions() {
+        refreshPermissions()
+        if permissionsWindow == nil {
+            let view = PermissionsView(permissions: permissions, binding: model.settings.hotkey)
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "steno Permissions"
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 460, height: 380))
+            window.center()
+            permissionsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        permissionsWindow?.makeKeyAndOrderFront(nil)
+    }
 
     @objc private func toggleDictation() { dictation.toggle() }
 
