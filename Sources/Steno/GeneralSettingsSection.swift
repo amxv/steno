@@ -50,6 +50,12 @@ final class GeneralSettingsControls: ObservableObject {
         if status != loginStatus { loginStatus = status }
     }
 
+    /// A login item can drop when the bundle moves, as from ~/.local/bin to /Applications. Register
+    /// it again if the user turned launch at login on and macOS no longer lists it.
+    func restoreLogin() {
+        if app.settings.launchAtLogin, SMAppService.mainApp.status == .notRegistered { setLogin(true) }
+    }
+
     func setLogin(_ enabled: Bool) {
         let service = SMAppService.mainApp
         defer { refreshLogin() }

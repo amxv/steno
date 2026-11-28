@@ -13,7 +13,7 @@ Developer capture must be on. Check with `defaults read com.amxv.steno Developer
 The commands run on the installed binary without the GUI:
 
 ```sh
-STENO=~/.local/bin/steno.app/Contents/MacOS/steno
+STENO=/Applications/steno.app/Contents/MacOS/steno
 $STENO captures list                 # newest first: id, time, app, length, cleanup and delivery outcome, text
 $STENO captures list --limit 5 --json
 $STENO captures show                 # the latest capture; or pass an id, id prefix or file stem
@@ -82,7 +82,11 @@ All committed cases must pass. Report the private results before and after. Add 
 
 ### 4. Reinstall
 
-Run `swift test` and `just build`, then `just install`. It builds, replaces `~/.local/bin/steno.app` and relaunches steno. Confirm with `$STENO --version`.
+Run `swift test` and `just build`, then `just install`. It builds the checkout, replaces `/Applications/steno.app`, quits steno, waits for the old process to exit and opens the new build. Confirm with `$STENO --version`. A dictation in progress is lost, so check the user isn't dictating. If an older install is still in `~/.local/bin`, `just install` removes it and points the update job at `/Applications`.
+
+## Update the running app
+
+After landing changes on main, run `just install` from the main checkout so the user runs them. It is the only step: it builds, installs to `/Applications/steno.app` and relaunches steno. It fails with a message if `/Applications` isn't writable or the new build doesn't start.
 
 ## Rules
 

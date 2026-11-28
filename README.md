@@ -10,7 +10,7 @@ On an Apple silicon Mac running macOS 26 or later, run:
 curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash
 ```
 
-The installer verifies the latest GitHub release, installs `~/.local/bin/steno.app` and opens it. A per-user LaunchAgent checks daily and installs newer releases. See the [installation and update guide](https://steno.ashray.xyz/docs/quickstart).
+The installer verifies the latest GitHub release, installs `/Applications/steno.app` and opens it. Your account must be able to write to `/Applications`, which administrator accounts can without `sudo`. A per-user LaunchAgent checks daily and installs newer releases. Installs from before steno moved to `/Applications` move there on their next update, keeping settings, keys and permissions. See the [installation and update guide](https://steno.ashray.xyz/docs/quickstart).
 
 See the [changelog](https://steno.ashray.xyz/changelog) for what's new in each release.
 
@@ -26,7 +26,7 @@ See the [changelog](https://steno.ashray.xyz/changelog) for what's new in each r
 
 ## Development
 
-Source builds require Xcode 26 with Swift 6.2 and `just` (available via `brew install just`). From a checkout, run `just setup-signing` to create a local identity in a dedicated keychain, then `just build` to produce the signed bundle at `.build/steno.app`. Run `swift test` for the unit suite. To install a development build locally, run `just install`.
+Source builds require Xcode 26 with Swift 6.2 and `just` (available via `brew install just`). From a checkout, run `just setup-signing` to create a local identity in a dedicated keychain, then `just build` to produce the signed bundle at `.build/steno.app`. Run `swift test` for the unit suite. To install a development build locally, run `just install`. It builds the current checkout, replaces `/Applications/steno.app`, quits the running steno, waits for it to exit and opens the new build. Run it again after each change you want to try in the app. `just install-no-launch` installs without opening steno. An earlier install in `~/.local/bin` is removed and its update job pointed at `/Applications`.
 
 To package a release on Apple silicon, use the same signing keychain as the preceding release and run `just release`. The ZIP and its SHA-256 checksum file are in `.build/release/`. Use the app's version prefixed with `v` as the GitHub release tag.
 
@@ -66,7 +66,7 @@ rm -rf ~/Library/Application\ Support/steno/developer-recordings
 The steno binary has non-interactive commands for finding captures, re-running cleanup and editing the dictionary. [`AGENTS.md`](AGENTS.md) explains how an agent uses them to triage a reported transcript error.
 
 ```sh
-STENO=~/.local/bin/steno.app/Contents/MacOS/steno
+STENO=/Applications/steno.app/Contents/MacOS/steno
 $STENO captures list [--limit <n>] [--json]
 $STENO captures show [latest|<id>] [--json]
 $STENO captures rerun [latest|<id>] [--model <id>] [--json]

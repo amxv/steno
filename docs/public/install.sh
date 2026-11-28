@@ -4,9 +4,13 @@ set -euo pipefail
 
 repo=amxv/steno
 asset=steno-macos-arm64.zip
-directory="$HOME/.local/bin"
+# Tests point STENO_APPLICATIONS_DIR at a temporary folder.
+directory=${STENO_APPLICATIONS_DIR:-/Applications}
 app="$directory/steno.app"
 helper="$app/Contents/Resources/install.sh"
+# Releases before steno moved to /Applications installed here.
+legacy="$HOME/.local/bin/steno.app"
+legacy_helper="$legacy/Contents/Resources/install.sh"
 label=com.amxv.steno.update
 domain="gui/$(id -u)"
 plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -17,6 +21,59 @@ die() { echo "steno: $*" >&2; exit 1; }
 download() {
     curl --proto '=https' --proto-redir '=https' --fail --silent --show-error \
         --location --retry 2 --connect-timeout 10 --max-time 180 "$1" -o "$2"
+}
+
+is_steno_bundle() {
+    [[ -d "$1" && ! -L "$1" ]] &&
+        [[ "$(plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev/null)" == com.amxv.steno ]]
+}
+
+agent_uses_legacy() {
+    # Read the whole report: with pipefail, grep -q exiting early could fail the pipeline.
+    local loaded
+    loaded=$(launchctl print "$domain/$label" 2>/dev/null) || return 1
+    [[ "$loaded" == *"$legacy_helper"* ]]
+}
+
+legacy_running() {
+    ps -axww -o uid= -o comm= | awk -v uid="$(id -u)" -v path="$legacy/Contents/MacOS/steno" '
+        $1 == uid { sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == path) found=1 } END { exit !found }
+    '
+}
+
+# Copy a ~/.local/bin install to /Applications. The old bundle stays until retire_legacy swaps it out.
+adopt_legacy() {
+    [[ ! -e "$app" && ! -L "$app" ]] && is_steno_bundle "$legacy" || return 0
+    ditto "$legacy" "$stage/adopted.app"
+    codesign --verify --strict --deep "$stage/adopted.app" || die "Cannot verify the steno bundle at $legacy."
+    mv "$stage/adopted.app" "$app"
+    echo "Moved steno from $legacy to $app."
+}
+
+# Replace the old bundle with a link to /Applications in one swap. A steno still running from the old
+# path, or a LaunchAgent loaded before the move, keeps working through the link. Remove the link once
+# neither needs it.
+retire_legacy() {
+    if is_steno_bundle "$legacy" && is_steno_bundle "$app"; then
+        retired=$(mktemp -d "$(dirname "$legacy")/.steno-legacy.XXXXXX")
+        ln -s "$app" "$retired/steno.app"
+        "$app/Contents/MacOS/steno" --exchange-update "$retired/steno.app" "$legacy"
+        /bin/rm -rf "$retired"
+        retired=""
+    fi
+    if [[ -L "$legacy" && "$(readlink "$legacy")" == "$app" ]] && ! agent_uses_legacy && ! legacy_running; then
+        /bin/rm "$legacy"
+    fi
+}
+
+# An update cannot reload its own job, so point the saved job at /Applications for the next login.
+repoint_agent() {
+    [[ -f "$plist" && "$(plutil -extract ProgramArguments.1 raw "$plist" 2>/dev/null)" == "$legacy_helper" ]] || return 0
+    cp "$plist" "$stage/update.plist"
+    # plutil -replace inserts at an array index, so remove the old path first.
+    plutil -remove ProgramArguments.1 "$stage/update.plist"
+    plutil -insert ProgramArguments.1 -string "$helper" "$stage/update.plist"
+    mv -f "$stage/update.plist" "$plist"
 }
 
 configure_agent() {
@@ -33,7 +90,7 @@ configure_agent() {
         # Calendar jobs missed during sleep run on wake.
         plutil -insert StartCalendarInterval -json '{"Hour":12,"Minute":0}' "$candidate"
     fi
-    if ! cmp -s "$candidate" "$plist"; then
+    if ! cmp -s "$candidate" "$plist" || agent_uses_legacy; then
         if launchctl print "$domain/$label" >/dev/null 2>&1; then
             launchctl bootout "$domain/$label"
         fi
@@ -68,10 +125,10 @@ install_release() {
     digest=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name) | .digest' "$metadata")
     [[ "$asset_id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Invalid GitHub asset metadata."
 
-    if [[ -e "$app" || -L "$app" ]]; then
-        [[ ! -L "$app" && "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.amxv.steno ]] ||
-            die "Unexpected bundle at $app"
-        current=$(read_version "$app")
+    if [[ -e "$installed" || -L "$installed" ]]; then
+        [[ ! -L "$installed" && "$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")" == com.amxv.steno ]] ||
+            die "Unexpected bundle at $installed"
+        current=$(read_version "$installed")
         [[ "$current" =~ $version_pattern ]] || die "Invalid installed version: $current"
         # An explicit reinstall can repair a same-version development build.
         if [[ "$mode" != install || "$current" != "$latest" ]] && ! jq -en --arg a "$current" --arg b "$latest" \
@@ -129,16 +186,34 @@ main() {
         /bin/rm -f "$plist"
         return
     fi
-    if [[ "$mode" == --update && ! -d "$app" ]]; then return; fi
-    mkdir -p "$directory"
-    stage=$(mktemp -d "$directory/.steno-release.XXXXXX")
-    trap '/bin/rm -rf "$stage"' EXIT
+    if [[ "$mode" == --update && ! -d "$app" ]] && ! is_steno_bundle "$legacy"; then return; fi
+    installed=$app
+    stage=""
+    retired=""
+    trap '/bin/rm -rf ${stage:+"$stage"} ${retired:+"$retired"}' EXIT
     trap 'exit 1' INT HUP TERM
+    if [[ "$mode" == --check ]]; then
+        # A check changes nothing, so it can read an install that has not moved yet.
+        if [[ ! -e "$app" && ! -L "$app" ]] && is_steno_bundle "$legacy"; then installed=$legacy; fi
+        stage=$(mktemp -d "${TMPDIR:-/tmp}/steno-release.XXXXXX")
+        install_release
+        return
+    fi
+    [[ -d "$directory" ]] || die "$directory does not exist."
+    [[ -w "$directory" ]] ||
+        die "steno installs to $directory, which your account cannot write to. Run the installer from an administrator account."
+    # Staging next to the app keeps the final move and exchange on one volume.
+    stage=$(mktemp -d "$directory/.steno-release.XXXXXX")
+    adopt_legacy
+    retire_legacy
     install_release
     if [[ "$mode" == install ]]; then
         [[ -f "$helper" ]] || die "Installed version lacks its updater. A newer release is required."
         configure_agent
+        retire_legacy
         open -g "$app"
+    else
+        repoint_agent
     fi
 }
 

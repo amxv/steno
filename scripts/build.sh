@@ -5,10 +5,12 @@ output=${1:-"$root/.build/steno.app"}
 [[ "$(basename "$output")" == "steno.app" ]] || { echo "Expected an output path ending in steno.app" >&2; exit 2; }
 mkdir -p "$(dirname "$output")"
 parent=$(cd "$(dirname "$output")" && pwd -P)
-if [[ -d "$HOME/.local/bin" && "$parent" -ef "$HOME/.local/bin" ]]; then
-    echo "Use just install to replace the installed application" >&2
-    exit 2
-fi
+for installed in "${STENO_APPLICATIONS_DIR:-/Applications}" "$HOME/.local/bin"; do
+    if [[ -d "$installed" && "$parent" -ef "$installed" ]]; then
+        echo "Use just install to replace the installed application" >&2
+        exit 2
+    fi
+done
 stage=$(mktemp -d "$parent/.steno-build.XXXXXX")
 trap '/bin/rm -R "$stage"' EXIT
 trap 'exit 1' INT HUP TERM

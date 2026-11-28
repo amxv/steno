@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        generalControls.restoreLogin()
         dictionaryWatcher = DictionaryWatcher(model: model)
         Task { [usage, model] in await usage.refresh(providers: model.settings.providers) }
         // Developer captures expire after 12 hours, whether or not capture is still on.
