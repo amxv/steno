@@ -3,7 +3,7 @@ import AVFoundation
 import StenoCore
 import SwiftUI
 
-let stenoVersion = "0.2.0"
+let stenoVersion = "0.3.0"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool

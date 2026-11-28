@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/amxv/steno/releases/tag/v0.3.0) - 2026-11-28
+
+### Added
+
+- Screen context for cleanup: while you speak, steno reads names and terms from the window where you started recording and, with Screen Recording allowed, sends a small screenshot of it, so on-screen names come out spelled correctly. Secure fields and password managers are skipped, and the screenshot is never saved. Turn it off in Settings → Cleanup.
+- Custom cleanup instructions in Settings → Cleanup, sent with every cleanup request.
+- Your remaining Claude API balance appears in the menu and refreshes each time you open it. Settings → Usage shows the balance per organization, monthly spend and each credit grant with its expiry.
+- A global `steno` command for agents and scripts, with `steno help`, commands to read and edit custom instructions, and a step-by-step guide to fixing a wrong transcript.
+- Add Word opens in its own small window.
+
+### Changed
+
+- A new recording indicator: a gradient circle in a different color for each recording, ringed by a waveform that follows your voice and settles when you stop speaking.
+- steno now installs to /Applications. Existing installs in ~/.local/bin move there automatically on the next update, keeping settings, keys, dictionary and permissions.
+- Permissions moved into a Settings pane.
+- A redesigned website and rewritten documentation, with a new reference section.
+
 ## [0.2.0](https://github.com/amxv/steno/releases/tag/v0.2.0) - 2026-11-28
 
 ### Added
