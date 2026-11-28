@@ -2,7 +2,7 @@ import AppKit
 import StenoCore
 import SwiftUI
 
-/// The Claude Console credit balance at the top of the Usage tab, with its grants.
+/// The Claude API balance at the top of the Usage tab, with its grants.
 struct ConsoleCreditsSection: View {
     @ObservedObject var app: AppModel
     @ObservedObject var monitor: ConsoleCreditsMonitor
@@ -27,7 +27,7 @@ struct ConsoleCreditsSection: View {
         Section {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Claude Console API credits").foregroundStyle(.secondary)
+                    Text("Claude API balance").foregroundStyle(.secondary)
                     if let credits = state.credits {
                         Text(credits.format(credits.balanceMinor))
                             .font(.system(size: 34, weight: .semibold, design: .rounded))
@@ -50,8 +50,8 @@ struct ConsoleCreditsSection: View {
                 } else {
                     Button { monitor.refresh(.manual) } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(.borderless)
-                        .help("Refresh Claude credits")
-                        .accessibilityLabel("Refresh Claude credits")
+                        .help("Refresh Claude API balance")
+                        .accessibilityLabel("Refresh Claude API balance")
                 }
             }
             .padding(.vertical, 4)
@@ -122,12 +122,6 @@ struct ConsoleCreditsSection: View {
 
     private func controls(_ state: ConsoleCreditsState) -> some View {
         Section {
-            Toggle("Show balance in menu bar", isOn: Binding(
-                get: { app.settings.showCreditsInMenuBar },
-                set: { value in
-                    do { try app.save { $0.showCreditsInMenuBar = value } }
-                    catch { message = error.localizedDescription }
-                }))
             HStack {
                 Button("Open Billing Page") { NSWorkspace.shared.open(ConsoleCreditsClient.billingPage) }
                 Spacer()
@@ -192,14 +186,14 @@ struct ConsoleCreditsConnectRow: View {
     var body: some View {
         Section {
             HStack(alignment: .center, spacing: 12) {
-                Text("Show the prepaid API credits left in your Claude Console organization here and in the menu bar.")
+                Text("Show the Claude API balance left in your Claude Console organization here and in the steno menu.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Connect…") { connecting = true }
             }
         } header: {
-            Text("Claude Console credits")
+            Text("Claude API balance")
         } footer: {
             Text("Optional. This is your API credit balance, not a Claude subscription's chat or Claude Code limits.")
                 .settingsFooter()

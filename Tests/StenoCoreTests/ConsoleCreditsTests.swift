@@ -242,10 +242,10 @@ private func fetch(_ console: Console) async throws -> ConsoleCredits {
     #expect(credits.balanceMinor == 0)
     #expect(credits.grants.isEmpty)
     let state = ConsoleCreditsState(connected: true, credits: credits, lastAttempt: now)
-    #expect(state.menuBarText(locale: us) == "$0.00")
+    #expect(state.menuText(locale: us) == "$0.00")
     // Unknown is never shown as zero.
-    #expect(ConsoleCreditsState(connected: true, error: .network).menuBarText(locale: us) == "$–")
-    #expect(ConsoleCreditsState(connected: true).menuBarText(locale: us) == "$…")
+    #expect(ConsoleCreditsState(connected: true, error: .network).menuText(locale: us) == "$–")
+    #expect(ConsoleCreditsState(connected: true).menuText(locale: us) == "$…")
 }
 
 @Test func expiryDatesAreUTCCalendarDays() {
@@ -325,34 +325,27 @@ private func fetch(_ console: Console) async throws -> ConsoleCredits {
         .init(id: "p", kind: .promotional, remainingMinor: 12475, grantedMinor: 20000,
               expiresAt: ConsoleCreditsParser.timestamp("2026-10-28T00:00:00Z")),
     ], fetchedAt: now)
-    #expect(ConsoleCreditsState().menuBarText() == nil)
-    #expect(ConsoleCreditsState(connected: false, credits: credits).menuBarText() == nil)
+    #expect(ConsoleCreditsState().menuText() == nil)
+    #expect(ConsoleCreditsState(connected: false, credits: credits).menuText() == nil)
 
     let current = ConsoleCreditsState(connected: true, credits: credits, lastAttempt: now)
     #expect(!current.isStale(now: now.addingTimeInterval(59 * 60)))
     #expect(current.isStale(now: now.addingTimeInterval(60 * 60)))
-    #expect(current.menuDetail(now: now.addingTimeInterval(5 * 60), locale: us) == "Updated 5 min ago · $124.75 expires Oct 28 (UTC)")
 
     var failed = current
     failed.error = .network
     #expect(failed.isStale(now: now))
-    #expect(failed.menuBarText(locale: us) == "$187.25")
-    #expect(failed.menuDetail(now: now, locale: us).hasPrefix("Couldn't refresh (offline) · Updated just now"))
+    #expect(failed.menuText(locale: us) == "$187.25")
 
     var expired = current
     expired.error = .sessionExpired
-    #expect(expired.menuDetail(now: now) == "Session expired. Reconnect in Settings → Usage.")
-    #expect(ConsoleCreditsState(connected: true, error: .billingDenied).menuDetail(now: now)
-        .hasPrefix("Unavailable: Claude Console billing access was denied."))
+    #expect(expired.isStale(now: now))
+    #expect(ConsoleCreditsState(connected: true, error: .billingDenied).menuText(locale: us) == "$–")
 }
 
-@Test func menuBarSettingDefaultsOnAndSurvivesOlderFiles() throws {
-    let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"schemaVersion":1}"#.utf8))
-    #expect(old.showCreditsInMenuBar)
-    var settings = AppSettings()
-    settings.showCreditsInMenuBar = false
-    let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-    #expect(decoded.showCreditsInMenuBar == false)
+@Test func settingsFromTheMenuBarAmountReleaseStillLoad() throws {
+    let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"schemaVersion":1,"showCreditsInMenuBar":true,"creditsOrganizationID":"org"}"#.utf8))
+    #expect(old.creditsOrganizationID == "org")
 }
 
 @Test func everyAPIOrganizationIsReadAndTheFundedOneIsShown() async throws {
@@ -376,10 +369,9 @@ private func fetch(_ console: Console) async throws -> ConsoleCredits {
     #expect(ConsoleCredits.preferred(in: [], id: nil) == nil)
 
     var state = ConsoleCreditsState(connected: true, organizations: organizations, lastAttempt: now)
-    #expect(state.menuBarText(locale: us) == "$187.25")
-    #expect(state.menuDetail(now: now, locale: us).hasPrefix("Funded Org · Updated just now"))
+    #expect(state.menuText(locale: us) == "$187.25")
     state.selectedID = apiOrg
-    #expect(state.menuBarText(locale: us) == "$0.00")
+    #expect(state.menuText(locale: us) == "$0.00")
 
     // Ties keep the first listed organization.
     let tied = organizations.map { var copy = $0; copy.balanceMinor = 5; return copy }

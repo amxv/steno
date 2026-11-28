@@ -1,7 +1,7 @@
 import Foundation
 import StenoCore
 
-/// `steno credits`: the Claude Console prepaid credit balance. The session key is
+/// `steno credits`: the Claude API balance from the Claude Console. The session key is
 /// read from stdin or the Keychain and is never printed.
 extension AgentCommands {
     static func credits(_ options: Options) async throws {
@@ -56,7 +56,7 @@ extension AgentCommands {
     }
 
     private static func describe(_ credits: ConsoleCredits) -> String {
-        var lines = ["Claude Console credits: \(credits.format(credits.balanceMinor))"
+        var lines = ["Claude API balance: \(credits.format(credits.balanceMinor))"
                      + (credits.organizationName.map { " (\($0))" } ?? "")]
         lines.append("Spent this month (UTC): " + (credits.monthToDateSpendMinor.map { credits.format($0) } ?? "unavailable"))
         if !credits.grants.isEmpty {

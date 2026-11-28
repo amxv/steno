@@ -19,7 +19,7 @@ public enum ConsoleCreditsError: LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .notConnected: "Connect your Claude Console session to show API credits."
+        case .notConnected: "Connect your Claude Console session to show the Claude API balance."
         case .invalidSession: "Enter the value of the sessionKey cookie from platform.claude.com, or a Cookie header that contains it."
         case .sessionExpired: "The Claude Console session expired. Sign in at platform.claude.com and connect a fresh session key."
         case .noAPIOrganization: "This Claude account has no Claude Console API organization."

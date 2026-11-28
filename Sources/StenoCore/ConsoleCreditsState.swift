@@ -1,7 +1,7 @@
 import Foundation
 
 /// What steno knows about the Console balance: the last good reading and the
-/// latest refresh's outcome. Pure, so the menu bar and Usage tab agree.
+/// latest refresh's outcome. Pure, so the menu and Usage tab agree.
 public struct ConsoleCreditsState: Sendable, Equatable {
     /// Nil until the Keychain has been checked at launch.
     public var connected: Bool?
@@ -35,7 +35,7 @@ public struct ConsoleCreditsState: Sendable, Equatable {
         self.refreshing = refreshing
     }
 
-    /// The organization shown in the menu bar and at the top of the Usage tab.
+    /// The organization shown in the menu and at the top of the Usage tab.
     public var credits: ConsoleCredits? { ConsoleCredits.preferred(in: organizations, id: selectedID) }
 
     public enum Trigger: Sendable { case launch, scheduled, menuOpened, usageTab, manual }
@@ -63,47 +63,15 @@ public struct ConsoleCreditsState: Sendable, Equatable {
         return error != nil || now.timeIntervalSince(credits.fetchedAt) >= Self.staleAfter
     }
 
-    /// The balance as it appears next to the menu bar icon. Nil hides it: steno shows
-    /// nothing for a Console session that was never connected.
-    public func menuBarText(locale: Locale = .current) -> String? {
+    /// The balance in the menu's single Claude API balance row. Nil hides the row:
+    /// steno shows nothing for a Console session that was never connected.
+    public func menuText(locale: Locale = .current) -> String? {
         guard connected == true else { return nil }
         guard let credits else {
             // Unknown, never zero: a dash until a reading arrives.
             return error == nil ? "$…" : "$–"
         }
         return credits.format(credits.balanceMinor, locale: locale)
-    }
-
-    /// One line for the menu: what is shown and why it might be out of date.
-    public func menuDetail(now: Date, locale: Locale = .current) -> String {
-        if let error, error.needsNewSession { return "Session expired. Reconnect in Settings → Usage." }
-        guard let credits else {
-            if let error { return "Unavailable: \(error.localizedDescription)" }
-            return "Checking the Claude Console…"
-        }
-        var parts: [String] = []
-        if let error {
-            parts.append("Couldn't refresh (\(Self.short(error)))")
-        }
-        if organizations.count > 1, let name = credits.organizationName { parts.append(name) }
-        parts.append("Updated \(Self.age(of: credits.fetchedAt, now: now))")
-        if let next = credits.nextExpiring, let date = next.expiresAt {
-            parts.append("\(credits.format(next.remainingMinor, locale: locale)) expires \(ConsoleCredits.expiryText(date, now: now, locale: locale))")
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    static func short(_ error: ConsoleCreditsError) -> String {
-        switch error {
-        case .notConnected, .invalidSession, .sessionExpired: "session expired"
-        case .noAPIOrganization: "no API organization"
-        case .billingDenied: "billing access denied"
-        case .rateLimited: "rate limited"
-        case .unavailable, .http: "Console unavailable"
-        case .unreadable: "unexpected reply"
-        case .network: "offline"
-        case .timeout: "timed out"
-        }
     }
 
     /// "just now", "5 min ago", "3 h ago" or a date.

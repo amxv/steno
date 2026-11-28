@@ -1,7 +1,7 @@
 import AppKit
 import StenoCore
 
-/// Keeps the Claude Console credit balance for the menu bar and the Usage tab.
+/// Keeps the Claude API balance for the steno menu and the Usage tab.
 /// The session key lives in the login Keychain, separate from provider API keys,
 /// and is read for each refresh so a change made from the command line applies.
 final class ConsoleCreditsMonitor: ObservableObject {

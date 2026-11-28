@@ -1,53 +1,35 @@
 import AppKit
 import StenoCore
 
-/// The Claude Console balance beside the menu bar icon and as a row in the steno
-/// menu. Both stay hidden until a Console session is connected.
+/// The Claude API balance as one row in the steno menu, hidden until a Console
+/// session is connected. The menu bar itself shows only the icon.
 final class ConsoleCreditsMenu {
     let item: NSMenuItem
-    private weak var statusItem: NSStatusItem?
 
-    init(statusItem: NSStatusItem, target: AnyObject, action: Selector) {
-        self.statusItem = statusItem
-        item = NSMenuItem(title: "Claude Credits", action: action, keyEquivalent: "")
+    init(target: AnyObject, action: Selector) {
+        item = NSMenuItem(title: "Claude API balance", action: action, keyEquivalent: "")
         item.target = target
         item.image = NSImage(systemSymbolName: "creditcard", accessibilityDescription: nil)
+        item.toolTip = "Open Settings → Usage"
         item.isHidden = true
     }
 
-    func update(_ state: ConsoleCreditsState, showInMenuBar: Bool, now: Date = .now) {
-        guard let text = state.menuBarText() else {
+    func update(_ state: ConsoleCreditsState, now: Date = .now) {
+        guard let text = state.menuText() else {
             item.isHidden = true
-            show(nil, stale: false)
             return
         }
-        let detail = state.menuDetail(now: now)
         item.isHidden = false
-        item.title = "Claude Credits: \(text)"
-        item.subtitle = detail
-        item.toolTip = "Open Settings → Usage"
+        let title = "Claude API balance: \(text)"
+        item.title = title
+        // A dimmed row is out of date or unknown; a current one uses the menu's own color.
         let stale = state.credits == nil || state.isStale(now: now)
-        show(showInMenuBar ? text : nil, stale: stale)
-        statusItem?.button?.toolTip = showInMenuBar ? "steno dictation\nClaude Credits: \(text)\n\(detail)" : "steno dictation"
-    }
-
-    private func show(_ text: String?, stale: Bool) {
-        guard let button = statusItem?.button else { return }
-        guard let text else {
-            statusItem?.length = NSStatusItem.squareLength
-            button.attributedTitle = NSAttributedString()
-            button.imagePosition = .imageOnly
-            return
-        }
-        statusItem?.length = NSStatusItem.variableLength
-        button.imagePosition = .imageLeading
-        var attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
-            .baselineOffset: 0.5,
-        ]
-        // A dimmed balance is out of date or unknown; a current one uses the menu bar's own color.
-        if stale { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
-        button.attributedTitle = NSAttributedString(string: " " + text, attributes: attributes)
-        button.setAccessibilityLabel("steno, Claude credits \(text)\(stale ? ", not current" : "")")
+        item.attributedTitle = stale
+            ? NSAttributedString(string: title, attributes: [
+                .font: NSFont.menuFont(ofSize: 0),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+            : nil
+        item.setAccessibilityLabel(stale ? "\(title), not current" : title)
     }
 }

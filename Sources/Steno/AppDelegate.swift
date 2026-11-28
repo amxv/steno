@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import Combine
 import StenoCore
 import SwiftUI
 
@@ -28,7 +27,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let usage: UsageRecorder
     private let credits: ConsoleCreditsMonitor
     private var creditsMenu: ConsoleCreditsMenu?
-    private var settingsChange: AnyCancellable?
 
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
@@ -86,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         retryItem?.target = self
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
         microphoneItem?.target = self
-        let creditsMenu = ConsoleCreditsMenu(statusItem: item, target: self, action: #selector(openUsage))
+        let creditsMenu = ConsoleCreditsMenu(target: self, action: #selector(openUsage))
         menu.addItem(creditsMenu.item)
         self.creditsMenu = creditsMenu
         menu.addItem(.separator())
@@ -106,8 +104,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         refreshDictationMenu()
         credits.onChange = { [weak self] in self?.refreshCreditsMenu() }
-        settingsChange = model.$settings.map(\.showCreditsInMenuBar).removeDuplicates().dropFirst()
-            .sink { [weak self] show in self?.refreshCreditsMenu(showInMenuBar: show) }
         credits.start()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }
@@ -186,9 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }
 
-    /// `showInMenuBar` overrides the saved setting while `$settings` is still publishing it.
-    private func refreshCreditsMenu(showInMenuBar: Bool? = nil) {
-        creditsMenu?.update(credits.state, showInMenuBar: showInMenuBar ?? model.settings.showCreditsInMenuBar)
+    private func refreshCreditsMenu() {
+        creditsMenu?.update(credits.state)
     }
 
     @objc private func openUsage() {
