@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let usage: UsageRecorder
     private let credits: ConsoleCreditsMonitor
     private var creditsMenu: ConsoleCreditsMenu?
+    private lazy var addWordWindow = AddWordWindow(app: model)
 
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
@@ -181,8 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func addWord() {
-        settingsNavigation.addWord()
-        openSettings()
+        addWordWindow.show()
     }
 
     @objc private func openSettings() {

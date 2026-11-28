@@ -93,18 +93,22 @@ struct DictionaryTab: View {
     }
 }
 
-private struct DictionaryEditor: View {
+/// Adds or edits one word, as a sheet in the Dictionary pane or in its own Add Word window.
+struct DictionaryEditor: View {
     @ObservedObject var app: AppModel
     let entry: DictionaryEntry
+    /// Closes the editor's own window; nil dismisses the sheet.
+    var close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var term: String
     @State private var variants: String
     @State private var errorMessage = ""
     @FocusState private var editingTerm: Bool
 
-    init(app: AppModel, entry: DictionaryEntry) {
+    init(app: AppModel, entry: DictionaryEntry, close: (() -> Void)? = nil) {
         self.app = app
         self.entry = entry
+        self.close = close
         _term = State(initialValue: entry.term)
         _variants = State(initialValue: entry.soundsLike.joined(separator: "\n"))
     }
@@ -115,7 +119,8 @@ private struct DictionaryEditor: View {
                 Section {
                     TextField("Correct spelling", text: $term, prompt: Text("Quorvex")).focused($editingTerm)
                 } header: {
-                    Text(entry.term.isEmpty ? "Add Word" : "Edit Word").font(.headline)
+                    // A window shows the title in its title bar.
+                    if close == nil { Text(entry.term.isEmpty ? "Add Word" : "Edit Word").font(.headline) }
                 }
                 Section {
                     TextEditor(text: $variants)
@@ -134,7 +139,7 @@ private struct DictionaryEditor: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { finish() }.keyboardShortcut(.cancelAction)
                 Button("Save") { save() }.keyboardShortcut(.defaultAction)
                     .disabled(term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -155,7 +160,11 @@ private struct DictionaryEditor: View {
                 if let i = entries.firstIndex(where: { $0.id == value.id }) { entries[i] = value }
                 else { entries.append(value) }
             }
-            dismiss()
+            finish()
         } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func finish() {
+        if let close { close() } else { dismiss() }
     }
 }
