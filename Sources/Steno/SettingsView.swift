@@ -60,6 +60,7 @@ struct SettingsView: View {
     @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var controls: GeneralSettingsControls
     let usage: UsageRecorder
+    let credits: ConsoleCreditsMonitor
 
     var body: some View {
         NavigationSplitView {
@@ -99,7 +100,7 @@ struct SettingsView: View {
         case .dictionary:
             DictionaryTab(app: app, navigation: navigation)
         case .usage:
-            UsageTab(app: app, usage: usage)
+            UsageTab(app: app, usage: usage, credits: credits)
         }
     }
 }

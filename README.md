@@ -22,6 +22,8 @@ See the [changelog](https://steno.ashray.xyz/changelog) for what's new in each r
 4. Cleanup runs on Claude by default. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys), then in **Settings → Providers** click **Edit…** next to Anthropic, paste it and click **Save**. Until you do, cleanup uses GLM 5.3 Flash on DeepInfra with your DeepInfra key.
 5. Focus a text field, tap and release **fn**, speak, then tap **fn** again. Your configured provider transcribes the recording.
 
+**Settings → Usage** estimates your monthly cost. It can also show your remaining Claude Console API credits in the menu bar once you connect a platform.claude.com session there. See [Claude Console credits](https://steno.ashray.xyz/docs/models#claude-console-credits).
+
 ## Development
 
 Source builds require Xcode 26 with Swift 6.2 and `just` (available via `brew install just`). From a checkout, run `just setup-signing` to create a local identity in a dedicated keychain, then `just build` to produce the signed bundle at `.build/steno.app`. Run `swift test` for the unit suite. To install a development build locally, run `just install`.
@@ -73,9 +75,14 @@ $STENO models [--json]
 $STENO dictionary list [--json]
 $STENO dictionary add <term> [--sounds-like <phrase>]... [--json]
 $STENO dictionary remove <term> [--sounds-like <phrase>]...
+$STENO credits [--json]
+$STENO credits connect [--json] < session.txt
+$STENO credits disconnect
 ```
 
 `captures show` prints the raw, dictionary-corrected, cleaned and delivered text with the audio paths. `captures rerun` and `cleanup` run the current dictionary, cleanup prompt and saved cleanup model, or the model from `--model` (IDs from `steno models`), and need that provider's key in the Keychain or in `STENO_PROVIDER_KEY`. Dictionary edits take a lock shared with the app, and a running steno reloads them automatically. Set `STENO_DATA_DIR` to run the commands against another folder instead of `~/Library/Application Support/steno`.
+
+`credits` prints the Claude Console API credit balance of every API organization your session can read, with grants, expiry dates and month-to-date spend. `credits connect` reads a platform.claude.com `sessionKey` cookie (or a Cookie header containing it) from stdin, checks it and saves it in the Keychain; `credits disconnect` removes it. `STENO_CONSOLE_SESSION` supplies a session for `credits` without the Keychain. The session is never printed.
 
 ## License
 

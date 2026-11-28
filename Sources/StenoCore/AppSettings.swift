@@ -110,6 +110,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
     public var launchAtLogin = false
+    /// Shows the Claude Console credit balance next to the menu bar icon once a
+    /// Console session is connected. Without a session nothing is shown.
+    public var showCreditsInMenuBar = true
+    /// The Claude Console organization whose credits are shown; nil shows the one holding the most.
+    public var creditsOrganizationID: String?
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -121,6 +126,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         cleanup = try fields.decodeIfPresent(CleanupSettings.self, forKey: .cleanup) ?? cleanup
         hotkey = try fields.decodeIfPresent(HotkeyBinding.self, forKey: .hotkey) ?? hotkey
         launchAtLogin = try fields.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
+        showCreditsInMenuBar = try fields.decodeIfPresent(Bool.self, forKey: .showCreditsInMenuBar) ?? showCreditsInMenuBar
+        creditsOrganizationID = try fields.decodeIfPresent(String.self, forKey: .creditsOrganizationID)
         // A cleanup model from the catalog brings its provider, for example Anthropic
         // after the default moved to Claude in a file that lists only DeepInfra.
         if !providers.contains(where: { $0.id == cleanup.providerID }),

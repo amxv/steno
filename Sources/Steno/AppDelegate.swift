@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import StenoCore
 import SwiftUI
 
@@ -25,12 +26,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dictionaryWatcher: DictionaryWatcher?
     private var captureRetention: Timer?
     private let usage: UsageRecorder
+    private let credits: ConsoleCreditsMonitor
+    private var creditsMenu: ConsoleCreditsMenu?
+    private var settingsChange: AnyCancellable?
 
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
         self.model = model
         generalControls = GeneralSettingsControls(app: model)
         usage = UsageRecorder(folder: model.store.file.deletingLastPathComponent())
+        credits = ConsoleCreditsMonitor(folder: model.store.file.deletingLastPathComponent(),
+                                        selectedID: model.settings.creditsOrganizationID)
         model.usage = usage
         usage.fetchModels = { [weak model] id in
             guard let model else { throw CancellationError() }
@@ -80,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         retryItem?.target = self
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
         microphoneItem?.target = self
+        let creditsMenu = ConsoleCreditsMenu(statusItem: item, target: self, action: #selector(openUsage))
+        menu.addItem(creditsMenu.item)
+        self.creditsMenu = creditsMenu
         menu.addItem(.separator())
         let historyFile = model.store.file.deletingLastPathComponent().appending(path: "history.json")
         let history = HistoryMenu(store: HistoryStore(file: historyFile))
@@ -96,6 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         refreshDictationMenu()
+        credits.onChange = { [weak self] in self?.refreshCreditsMenu() }
+        settingsChange = model.$settings.map(\.showCreditsInMenuBar).removeDuplicates().dropFirst()
+            .sink { [weak self] show in self?.refreshCreditsMenu(showInMenuBar: show) }
+        credits.start()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }
         }
@@ -108,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionTimer?.invalidate()
         captureRetention?.invalidate()
         dictionaryWatcher?.stop()
+        credits.stop()
         eventTap?.stop()
         dictation.quit()
         history?.finishPendingWrites()
@@ -172,6 +186,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }
 
+    /// `showInMenuBar` overrides the saved setting while `$settings` is still publishing it.
+    private func refreshCreditsMenu(showInMenuBar: Bool? = nil) {
+        creditsMenu?.update(credits.state, showInMenuBar: showInMenuBar ?? model.settings.showCreditsInMenuBar)
+    }
+
+    @objc private func openUsage() {
+        settingsNavigation.tab = .usage
+        openSettings()
+    }
+
     @objc private func addWord() {
         settingsNavigation.addWord()
         openSettings()
@@ -180,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         generalControls.refreshLogin()
         if settingsWindow == nil {
-            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls, usage: usage))
+            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls, usage: usage, credits: credits))
             window.delegate = self
             settingsWindow = window
         }
@@ -208,7 +232,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) { refreshDictationMenu() }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        refreshDictationMenu()
+        refreshCreditsMenu()
+        credits.refresh(.menuOpened)
+    }
 }
 
 extension AppDelegate: NSWindowDelegate {

@@ -15,6 +15,9 @@ enum AgentCommands {
       steno dictionary list [--json]
       steno dictionary add <term> [--sounds-like <phrase>]... [--json]
       steno dictionary remove <term> [--sounds-like <phrase>]...
+      steno credits [--json]
+      steno credits connect [--json] < session.txt
+      steno credits disconnect
     """
 
     static var dataDirectory: URL {
@@ -32,7 +35,7 @@ enum AgentCommands {
 
     /// Runs `args` when it names an agent command. Returns false for any other command.
     static func run(_ args: [String]) async throws -> Bool {
-        guard let group = args.first, ["captures", "cleanup", "dictionary", "models"].contains(group) else { return false }
+        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "models"].contains(group) else { return false }
         let options = try Options(Array(args.dropFirst()))
         switch (group, options.positional.first) {
         case ("captures", "list"):
@@ -107,6 +110,8 @@ enum AgentCommands {
             try dictionary.update { removed = try DictionaryEdit.remove(term: term, soundsLike: aliases, from: &$0) }
             guard let removed else { return true }
             print(aliases.isEmpty ? "Removed \(removed.term)" : "Removed \(aliases.joined(separator: ", ")) from \(removed.term)")
+        case ("credits", _):
+            try await credits(options)
         default: throw Failure.usage
         }
         return true
@@ -188,7 +193,7 @@ enum AgentCommands {
         return format.string(from: date)
     }
 
-    private static func printJSON(_ value: some Encodable) throws {
+    static func printJSON(_ value: some Encodable) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
@@ -208,7 +213,7 @@ enum AgentCommands {
     }
 
     /// Positional arguments, repeatable `--name value` options and the `--json` switch.
-    private struct Options {
+    struct Options {
         var positional: [String] = []
         var pairs: [(String, String)] = []
         var json = false

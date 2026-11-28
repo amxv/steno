@@ -26,6 +26,7 @@ extension CostBucket {
 struct UsageTab: View {
     @ObservedObject var app: AppModel
     @ObservedObject var usage: UsageRecorder
+    @ObservedObject var credits: ConsoleCreditsMonitor
     @State private var comparing = ComparedTask.cleanup
 
     enum ComparedTask: String, CaseIterable, Identifiable {
@@ -35,6 +36,9 @@ struct UsageTab: View {
 
     var body: some View {
         Form {
+            if credits.state.connected == true {
+                ConsoleCreditsSection(app: app, monitor: credits)
+            }
             if let forecast = usage.forecast, forecast.window > 0 {
                 Section {
                     total(forecast)
@@ -64,8 +68,12 @@ struct UsageTab: View {
                     }
                 }
             }
+            if credits.state.connected == false {
+                ConsoleCreditsConnectRow(monitor: credits)
+            }
         }
         .formStyle(.grouped)
+        .task { credits.refresh(.usageTab) }
         .task { await usage.refresh(providers: app.settings.providers) }
     }
 

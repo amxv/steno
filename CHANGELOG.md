@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Optionally show your remaining Claude Console API credits in the menu bar and the Usage pane, with each credit grant's balance and expiry, including subscription and promotional grants. Connect a platform.claude.com session in Settings → Usage, or with `steno credits connect`.
+
 ## [0.2.0](https://github.com/amxv/steno/releases/tag/v0.2.0) - 2026-11-28
 
 ### Added

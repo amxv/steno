@@ -13,14 +13,22 @@ enum KeyError: LocalizedError {
 }
 
 actor KeychainSecretStore: SecretStore {
-    private let service = "com.amxv.steno.provider-key"
+    private let service: String
+    private let caches: Bool
     private let keychain = "login.keychain-db"
     private var cache = [String: String]()
 
+    /// `caches: false` reads the Keychain every time, so a value another steno
+    /// process saved or removed is seen at once.
+    init(service: String = "com.amxv.steno.provider-key", caches: Bool = true) {
+        self.service = service
+        self.caches = caches
+    }
+
     func key(for providerID: String) throws -> String? {
-        if let value = cache[providerID] { return value }
+        if caches, let value = cache[providerID] { return value }
         let value = try read(providerID)
-        cache[providerID] = value
+        if caches { cache[providerID] = value }
         return value
     }
 
@@ -47,7 +55,7 @@ actor KeychainSecretStore: SecretStore {
         let command = "add-generic-password -U -s \(service) -a \(providerID) -X \(hex) \(keychain)\n"
         let (status, _) = try run(["-i"], input: Data(command.utf8))
         guard status == 0, try read(providerID) == key else { throw KeyError.operationFailed }
-        cache[providerID] = key
+        if caches { cache[providerID] = key }
     }
 
     private func run(_ args: [String], input: Data? = nil) throws -> (Int32, Data) {
