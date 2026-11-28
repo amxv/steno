@@ -11,21 +11,21 @@ enum HUDState {
 struct HUDContent: View {
     let state: HUDState
 
-    let samples: [Double]
-
     var body: some View {
         switch state {
-        case let .recording(_, elapsed, keyRejected):
+        case let .recording(level, elapsed, keyRejected):
+            // Ignore the room noise floor. Every bar follows the same current sample.
+            let loudness = min(1, max(0, (level - 0.18) / 0.82))
             HStack(spacing: 8) {
                 HStack(spacing: 2.5) {
-                    ForEach(samples.indices, id: \.self) { i in
-                        let position = Double(i) / Double(samples.count - 1)
+                    ForEach(0..<11) { i in
+                        let position = Double(i) / 10
                         let envelope = 0.42 + 0.58 * sin(.pi * position)
-                        let height = 3 + 19 * envelope * pow(samples[i], 1.35)
+                        let height = 2.8 + 19 * envelope * loudness
                         Capsule().fill(.white).frame(width: 2.8, height: height)
                     }
                 }
-                .animation(.easeInOut(duration: 0.09), value: samples)
+                .animation(.easeOut(duration: 0.08), value: loudness)
                 if keyRejected { Text("Transcription key rejected").foregroundStyle(.orange) }
             }
             .padding(.horizontal, 16)
@@ -63,7 +63,6 @@ private final class HUDPanel: NSPanel {
 }
 
 final class HUDController {
-    private var samples = Array(repeating: 0.0, count: 11)
     private var panel: NSPanel?
     private var host: NSHostingController<HUDContent>?
     private var dismissal: Task<Void, Never>?
@@ -82,12 +81,7 @@ final class HUDController {
 
     func layoutPanel(_ state: HUDState, in visible: NSRect) -> NSPanel {
         let panel = self.panel ?? makePanel()
-        if case let .recording(level, elapsed, _) = state {
-            if elapsed == 0 { samples = Array(repeating: 0, count: samples.count) }
-            samples.removeFirst()
-            samples.append(min(1, max(0, level)))
-        }
-        let view = HUDContent(state: state, samples: samples)
+        let view = HUDContent(state: state)
         if let host {
             host.rootView = view
         } else {
