@@ -1,0 +1,101 @@
+import SwiftUI
+import StenoCore
+
+struct SettingsView: View {
+    @ObservedObject var app: AppModel
+    @State private var draftModel: String
+    @State private var draftKey = ""
+    @State private var keyStored = false
+    @State private var result = ""
+    @State private var testing = false
+    @FocusState private var focus: Field?
+    private enum Field { case key, model }
+
+    init(app: AppModel) {
+        self.app = app
+        _draftModel = State(initialValue: app.settings.transcription.model)
+    }
+
+    var body: some View {
+        TabView {
+            Form {
+                Section("DeepInfra") {
+                    LabeledContent("API key") {
+                        SecureField(keyStored ? "Replace saved key" : "Enter API key", text: $draftKey)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .focused($focus, equals: .key)
+                            .onSubmit { Task { await commitKey() } }
+                    }
+                }
+                Section("Transcription") {
+                    LabeledContent("Model") {
+                        HStack {
+                            TextField("Model ID", text: $draftModel)
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .focused($focus, equals: .model)
+                                .onSubmit { saveModel() }
+                            Menu {
+                                ForEach(TranscriptionSettings.knownModels, id: \.self) { model in
+                                    Button(model) { draftModel = model; saveModel() }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .accessibilityLabel("Choose model")
+                            .menuIndicator(.hidden).fixedSize()
+                        }
+                    }
+                    Button(testing ? "Testing…" : "Test") { Task { await test() } }
+                        .disabled(testing)
+                    if !result.isEmpty { Text(result).textSelection(.enabled) }
+                }
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Models", systemImage: "waveform") }
+        }
+        .frame(minWidth: 480, minHeight: 260)
+        .task {
+            do { keyStored = try await app.secrets.key(for: Provider.deepInfra.id) != nil }
+            catch { result = error.localizedDescription }
+        }
+        .onChange(of: focus) { previous, _ in
+            if previous == .model { saveModel() }
+            if previous == .key { Task { await commitKey() } }
+        }
+    }
+
+    @discardableResult private func saveModel() -> Bool {
+        let model = draftModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty else { result = "Enter a transcription model ID."; return false }
+        guard model != app.settings.transcription.model else { return true }
+        do { try app.save { $0.transcription.model = model }; return true }
+        catch { result = error.localizedDescription; return false }
+    }
+
+    @discardableResult private func commitKey() async -> Bool {
+        let value = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return true }
+        do {
+            try await app.secrets.setKey(value, for: Provider.deepInfra.id)
+            if draftKey.trimmingCharacters(in: .whitespacesAndNewlines) == value { draftKey = "" }
+            keyStored = true
+            return true
+        } catch { result = error.localizedDescription; return false }
+    }
+
+    private func test() async {
+        testing = true
+        defer { testing = false }
+        guard saveModel(), await commitKey() else { return }
+        guard let file = Bundle.main.url(forResource: "transcription-test", withExtension: "m4a") else {
+            result = "The bundled test recording is missing."
+            return
+        }
+        do {
+            let reply = try await app.transcribe(file: file)
+            result = "\(reply.text) (\(String(format: "%.2f s", reply.seconds)))"
+        } catch { result = error.localizedDescription }
+    }
+}

@@ -1,0 +1,104 @@
+import Foundation
+
+public struct Provider: Codable, Identifiable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    public var baseURL: URL
+
+    public static let deepInfra = Provider(id: "deepinfra", name: "DeepInfra",
+                                           baseURL: URL(string: "https://api.deepinfra.com/v1/openai")!)
+
+    public init(id: String, name: String, baseURL: URL) {
+        self.id = id
+        self.name = name
+        self.baseURL = baseURL
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decodeIfPresent(String.self, forKey: .id) ?? Self.deepInfra.id
+        name = try fields.decodeIfPresent(String.self, forKey: .name) ?? Self.deepInfra.name
+        baseURL = try fields.decodeIfPresent(URL.self, forKey: .baseURL) ?? Self.deepInfra.baseURL
+    }
+}
+
+public struct TranscriptionSettings: Codable, Sendable, Equatable {
+    public static let knownModels = ["Qwen/Qwen3-ASR-1.7B", "Qwen/Qwen3-ASR-0.6B", "openai/whisper-large-v3-turbo"]
+    public var providerID = Provider.deepInfra.id
+    public var model = knownModels[0]
+    public var language = "en"
+
+    public init() {}
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        providerID = try fields.decodeIfPresent(String.self, forKey: .providerID) ?? providerID
+        model = try fields.decodeIfPresent(String.self, forKey: .model) ?? model
+        language = try fields.decodeIfPresent(String.self, forKey: .language) ?? language
+    }
+}
+
+public enum SettingsError: LocalizedError {
+    case newerSchema(Int)
+    case unknownProvider
+    public var errorDescription: String? {
+        switch self {
+        case let .newerSchema(version): "Settings schema \(version) requires a newer version of steno."
+        case .unknownProvider: "The selected provider is missing from Settings."
+        }
+    }
+}
+
+public struct AppSettings: Codable, Sendable, Equatable {
+    public static let currentSchema = 1
+    public private(set) var schemaVersion = currentSchema
+    public var providers = [Provider.deepInfra]
+    public var transcription = TranscriptionSettings()
+
+    public init() {}
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        let version = try fields.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchema
+        guard version <= Self.currentSchema else { throw SettingsError.newerSchema(version) }
+        providers = try fields.decodeIfPresent([Provider].self, forKey: .providers) ?? providers
+        transcription = try fields.decodeIfPresent(TranscriptionSettings.self, forKey: .transcription) ?? transcription
+    }
+
+    public func provider(id: String) throws -> Provider {
+        guard let provider = providers.first(where: { $0.id == id }) else { throw SettingsError.unknownProvider }
+        return provider
+    }
+}
+
+public struct SettingsStore: Sendable {
+    public let file: URL
+    public init(file: URL = URL.applicationSupportDirectory.appending(path: "steno/settings.json")) {
+        self.file = file
+    }
+
+    private func existing() throws -> AppSettings? {
+        do { return try JSONDecoder().decode(AppSettings.self, from: Data(contentsOf: file)) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    public func load() throws -> AppSettings {
+        if let settings = try existing() { return settings }
+        let defaults = AppSettings()
+        try save(defaults)
+        return defaults
+    }
+
+    public func save(_ settings: AppSettings) throws {
+        // Refuse to replace a newer or unreadable document, including after startup.
+        _ = try existing()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(settings)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+}
+
+public protocol SecretStore: Sendable {
+    func key(for providerID: String) async throws -> String?
+    func setKey(_ key: String?, for providerID: String) async throws
+}

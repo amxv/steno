@@ -26,29 +26,49 @@ func signatureKind() -> String {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-let startupCheck = args == ["--startup-check"]
-switch args {
-case ["--version"]:
+if args == ["--version"] {
     print(stenoVersion)
     exit(0)
-case ["--check"]:
-    print("version: \(stenoVersion)\nsignature: \(signatureKind())")
-    exit(0)
-case [], ["--startup-check"]:
-    break
-default:
-    fail("Unknown arguments: \(args.joined(separator: " "))")
 }
 
-do {
-    let lock = try SingleInstanceLock()
+func runApp(startupCheck: Bool) throws {
+    let lock: SingleInstanceLock
+    do { lock = try SingleInstanceLock() }
+    catch SingleInstanceLock.Failure.alreadyRunning {
+        if startupCheck { fail("Another steno instance holds the lock") }
+        return
+    }
+    let model = try AppModel()
     let app = NSApplication.shared
-    let delegate = AppDelegate(startupCheck: startupCheck)
+    let delegate = AppDelegate(startupCheck: startupCheck, model: model)
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
     withExtendedLifetime((lock, delegate)) { app.run() }
-} catch SingleInstanceLock.Failure.alreadyRunning {
-    if startupCheck { fail("Another steno instance holds the lock") }
+}
+
+do {
+    if args.isEmpty || args == ["--startup-check"] {
+        try runApp(startupCheck: !args.isEmpty)
+    } else if args == ["--check"] {
+        let model = try AppModel()
+        print("version: \(stenoVersion)\nsignature: \(signatureKind())")
+        for provider in model.settings.providers {
+            let stored = try await model.secrets.key(for: provider.id) != nil
+            print("\(provider.name) key: \(stored ? "stored" : "missing")")
+        }
+    } else if args.count == 2, args[0] == "--set-provider-key" {
+        let model = try AppModel()
+        let provider = try model.settings.provider(id: args[1])
+        guard let key = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { fail("Expected a key on stdin") }
+        try await model.secrets.setKey(key, for: provider.id)
+        print("Key stored")
+    } else if args.count == 2, args[0] == "--transcribe-file" {
+        let reply = try await AppModel().transcribe(file: URL(filePath: args[1]))
+        print("Transcript: \(reply.text)\nTranscription time: \(String(format: "%.2f s", reply.seconds))")
+    } else {
+        fail("Unknown command or invalid argument count")
+    }
 } catch {
-    fail("Cannot acquire steno instance lock: \(error)")
+    fail(error.localizedDescription)
 }
