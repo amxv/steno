@@ -59,6 +59,7 @@ public struct HotkeyGestureRecognizer {
     private var swallowingCombo = false
     private let comboFlags: UInt64
     private var globeDown = false
+    private var lastFnToggle: Double?
     var modifierIsHeld: Bool { modifierDown || globeDown }
     private var began: Double?
     private var swallowingEscape = false
@@ -120,7 +121,13 @@ public struct HotkeyGestureRecognizer {
         }
         if wasDown && !isDown {
             defer { began = nil }
-            if let began, (0...1).contains(event.time - began) { return Decision(intent: .toggle) }
+            guard let began, (0...1).contains(event.time - began) else { return Decision() }
+            if key == .fn {
+                // Some keyboards send a complete second globe gesture just after the first release.
+                if let lastFnToggle, (0..<0.06).contains(event.time - lastFnToggle) { return Decision() }
+                lastFnToggle = event.time
+            }
+            return Decision(intent: .toggle)
         }
         return Decision()
     }

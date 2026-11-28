@@ -44,6 +44,14 @@ private func intents(_ events: [HotkeyEvent]) -> [HotkeyIntent] {
     }
 }
 
+@Test func backToBackGlobeRepresentationsToggleOncePerPhysicalTap() {
+    for gap in [0.007, 0.023] {
+        let events = [flags(true, 0), flags(false, 0.1), globe(true, 0.101), globe(false, 0.1 + gap),
+                      flags(true, 0.4), flags(false, 0.5), globe(true, 0.501), globe(false, 0.5 + gap)]
+        #expect(intents(events) == [.toggle, .toggle])
+    }
+}
+
 @Test func escapeOnlyConsumesTheActiveCancellationPress() {
     var recognizer = HotkeyGestureRecognizer()
     let down = HotkeyEvent(.keyDown, code: 53, flags: 0, time: 0)
