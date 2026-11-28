@@ -87,3 +87,7 @@ Run `swift test` and `just build`, then `just install`. It builds, replaces `~/.
 - Never commit the user's transcripts, audio or dictionary. Captures stay on this Mac.
 - When testing commands, set `STENO_DATA_DIR` to a temporary folder so `captures` and `dictionary` read and write there instead of the user's data.
 - Run `bun run check` in `docs/` after changing the docs site.
+
+## Changelog
+
+`CHANGELOG.md` lists released versions only. Never add an "Unreleased" section, and do not edit `CHANGELOG.md` in feature or fix branches. The entry for each version is written when that version is released.
