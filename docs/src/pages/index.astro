@@ -1,17 +1,30 @@
 ---
-import "@fontsource/instrument-serif/latin-400.css";
-import "@fontsource/instrument-serif/latin-400-italic.css";
+import "@fontsource-variable/fraunces/full.css";
+import "@fontsource-variable/fraunces/full-italic.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import ArrowUpRight from "@lucide/astro/icons/arrow-up-right";
 import Check from "@lucide/astro/icons/check";
 import Copy from "@lucide/astro/icons/copy";
-import DictationSample from "../components/DictationSample.astro";
+import DictationStage from "../components/DictationStage.astro";
+import Orb from "../components/Orb.astro";
+import ScreenContext from "../components/ScreenContext.astro";
+import { voiceBands } from "../lib/orb";
 import { siteConfig } from "../data/docs";
 import "../styles/landing.css";
 
 const title = "steno | Menu bar dictation for macOS";
 const description = "Tap fn to dictate into the app where you’re writing. Set your own vocabulary, choose a transcription provider and paste the finished text at your cursor.";
 const installCommand = "curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash";
+// A few of the colors a recording can take, each caught at a different moment of speech.
+const swatches = [
+  { hue: 352, shift: -52, time: 0.4, loudness: 0.95 },
+  { hue: 24, shift: -48, time: 1.9, loudness: 0.7 },
+  { hue: 150, shift: 55, time: 3.1, loudness: 0 },
+  { hue: 188, shift: 50, time: 4.6, loudness: 0.85 },
+  { hue: 226, shift: 56, time: 6.2, loudness: 1 },
+  { hue: 276, shift: 50, time: 7.3, loudness: 0.55 },
+  { hue: 322, shift: -58, time: 8.8, loudness: 0.9 }
+];
 const features = [
   {
     title: "Dictate across apps",
@@ -24,8 +37,18 @@ const features = [
     link: "/docs/dictionary"
   },
   {
+    title: "Write your own cleanup rules",
+    body: "Add custom instructions, one per line, for the habits of your voice and work. They go with every dictation, and where one conflicts with steno’s own rules, yours wins.",
+    link: "/docs/cleanup#custom-instructions"
+  },
+  {
+    title: "Let your coding agent fix mistakes",
+    body: "The steno command runs without a window. Tell your agent what you said and what you got, and it finds the dictation, adds a dictionary word or a rule, and checks the fix.",
+    link: "/docs/agents"
+  },
+  {
     title: "Choose your models",
-    body: "Bring a key for DeepInfra or another OpenAI-compatible provider. Pick models for speech and optional cleanup, with a fallback for slow transcriptions.",
+    body: "Bring a key for DeepInfra, Anthropic or another OpenAI-compatible provider. Pick models for speech and cleanup, with a fallback for slow transcriptions, and see what your usage costs.",
     link: "/docs/models"
   },
   {
@@ -62,8 +85,8 @@ const features = [
         <a href={siteConfig.repoUrl}>GitHub <span class="icon" aria-hidden="true"><ArrowUpRight size="1em" stroke-width={1.75} /></span></a>
       </nav>
     </header>
-    <main id="main" class="wrap">
-      <section class="intro" aria-labelledby="headline">
+    <main id="main">
+      <section class="intro wrap" aria-labelledby="headline">
         <div class="intro-copy">
           <p class="label"><span class="indicator" aria-hidden="true"></span>Menu bar dictation for macOS</p>
           <h1 id="headline">Your voice,<br /><em>at the cursor.</em></h1>
@@ -75,16 +98,45 @@ const features = [
           <p class="requirements">Apple silicon · macOS 26+ · Updates install automatically</p>
           <a class="action" href="/docs/quickstart">Setup guide <span aria-hidden="true">→</span></a>
         </div>
-        <DictationSample />
+        <DictationStage />
       </section>
-      <section class="features" aria-labelledby="feature-heading">
+    <section class="colors" aria-labelledby="color-heading">
+      <div class="wrap">
+        <div class="colors-copy">
+          <p class="label"><span class="indicator" aria-hidden="true"></span>While you speak</p>
+          <h2 id="color-heading">A new color for <em>every recording.</em></h2>
+          <p>A small indicator floats at the bottom of your screen while steno listens. Each recording picks its own color. The ring around it rises with your voice, pitch by pitch, and rests when you pause.</p>
+        </div>
+        <ul class="swatches" role="list" aria-hidden="true">
+          {swatches.map(({ hue, shift, time, loudness }, index) => (
+            <li><Orb id={`swatch-${index}`} hue={hue} shift={shift} bands={voiceBands(time, loudness)} /></li>
+          ))}
+        </ul>
+      </div>
+    </section>
+      <section class="screen-context wrap" aria-labelledby="context-heading">
+        <ScreenContext />
+        <div class="context-copy">
+          <p class="label"><span class="indicator" aria-hidden="true"></span>Screen context</p>
+          <h2 id="context-heading">Spelled the way <em>your screen spells it.</em></h2>
+          <p>While you speak, steno reads the window you started in: a screenshot, and the names and terms on it. Cleanup uses them to write a command, a colleague’s name or a product name the way it appears in front of you, not the way it sounded.</p>
+          <ul>
+            <li><b>Only that one window.</b> Not the rest of your screen or your other displays.</li>
+            <li><b>Never passwords.</b> Password fields and password managers are not read.</li>
+            <li><b>Nothing is saved.</b> The screenshot is used for that one dictation and never written to disk.</li>
+          </ul>
+          <a class="guide-link" href="/docs/cleanup#screen-context">How screen context works <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+      <section class="features wrap" aria-labelledby="feature-heading">
         <div>
           <h2 id="feature-heading">Inside steno.</h2>
           <a class="guide-link" href="/docs">Browse the guides <span aria-hidden="true">→</span></a>
         </div>
         <div class="guide-list">
-          {features.map(({ title, body, link }) => (
+          {features.map(({ title, body, link }, index) => (
             <article>
+              <span class="number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
               <h3><a href={link}>{title}<span class="icon" aria-hidden="true"><ArrowUpRight size="1em" stroke-width={1.75} /></span></a></h3>
               <p>{body}</p>
             </article>

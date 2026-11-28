@@ -1,0 +1,70 @@
+---
+// What cleanup reads from the window you started in, and what it changes in the text.
+const terms = ["check:all", "Priya Raman", "Quorvex"];
+---
+<figure class="context">
+  <div class="context-window" aria-hidden="true">
+    <div class="context-chrome"><i></i><i></i><i></i><span>Pull request</span></div>
+    <p class="context-title">Faster sync for <mark>{terms[2]}</mark></p>
+    <p class="context-line"><b>{terms[1]}</b> asked for a review</p>
+    <p class="context-line">Run <code><mark>{terms[0]}</mark></code> before you merge.</p>
+    <span class="context-scan"></span>
+  </div>
+  <figcaption>
+    <p class="label">Heard</p>
+    <p class="context-heard">“ask priya to run check all on core vex”</p>
+    <p class="label">Pasted text</p>
+    <p class="context-pasted">Ask <mark>Priya</mark> to run <code><mark>check:all</mark></code> on <mark>Quorvex</mark>.</p>
+  </figcaption>
+</figure>
+
+<style>
+  .context { margin: 0; }
+  .context-window {
+    position: relative;
+    overflow: hidden;
+    padding: 0 1.3rem 1.4rem;
+    border: 1px solid #cbc7bd;
+    border-radius: 10px;
+    background: #fffdf7;
+    box-shadow: 0 4px 0 -2px #fffdf7, 0 5px 0 -2px #cbc7bd, 0 18px 34px -22px #63563e80;
+  }
+  .context-chrome { display: flex; align-items: center; gap: 6px; height: 2.4rem; margin-bottom: .7rem; }
+  .context-chrome i { width: 9px; height: 9px; border-radius: 50%; background: #d9d4c8; }
+  .context-chrome span { margin-left: .5rem; font: 500 .68rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .context-title { margin: 0 0 .8rem; font-size: clamp(1.15rem, 1.8vw, 1.4rem); font-weight: 600; letter-spacing: -.02em; }
+  .context-line { margin: .45rem 0 0; color: var(--muted); }
+  .context-line b { font-weight: 600; color: var(--ink); }
+  .context code { font: 500 .88em var(--mono); color: var(--ink); }
+  .context mark {
+    color: inherit;
+  }
+  .context mark, .context-line b {
+    padding: .04em .12em;
+    margin: 0 -.12em;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--orb-a) 26%, transparent);
+    box-shadow: inset 0 -2px color-mix(in srgb, var(--orb-b) 62%, transparent);
+  }
+  .context-scan {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--orb-a) 30%, transparent), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .context-scan { animation: scan 5.5s ease-in-out infinite; }
+    @keyframes scan {
+      0%, 55% { transform: translateX(-100%); opacity: 0; }
+      62% { opacity: 1; }
+      92% { opacity: 1; }
+      100% { transform: translateX(300%); opacity: 0; }
+    }
+  }
+  figcaption { margin-top: 1.5rem; padding-left: 1.3rem; border-left: 1px solid var(--line); }
+  .context-heard { margin: .35rem 0 1.1rem; font-size: 1.02rem; color: var(--muted); }
+  .context-pasted { margin: .35rem 0 0; font: 400 clamp(1.5rem, 2.4vw, 2rem)/1.25 var(--serif); letter-spacing: -.02em; }
+  .context-pasted code { font-size: .7em; }
+</style>

@@ -1,0 +1,44 @@
+---
+// The recording indicator: a gradient circle inside a ring of bars.
+// With a hue it carries its own colors; without one it takes the page's current palette.
+import { colors, ringLevels } from "../lib/orb";
+
+interface Props {
+  id: string;
+  hue?: number;
+  shift?: number;
+  bands?: number[];
+  class?: string;
+  [attribute: `data-${string}`]: unknown;
+}
+const { id, hue, shift = 50, bands = Array(16).fill(0), class: className, ...rest } = Astro.props;
+const palette = hue === undefined ? undefined : colors({ hue, shift });
+const style = palette && `--orb-a:${palette.a};--orb-b:${palette.b};--orb-ring:${palette.ring}`;
+const levels = ringLevels(bands, 32);
+---
+<svg class:list={["orb", className]} viewBox="0 0 56 56" style={style} aria-hidden="true" focusable="false" {...rest}>
+  <defs>
+    <linearGradient id={`${id}-fill`} x1=".15" y1="0" x2=".85" y2="1">
+      <stop offset="0" style="stop-color:var(--orb-a)" />
+      <stop offset="1" style="stop-color:var(--orb-b)" />
+    </linearGradient>
+    <radialGradient id={`${id}-light`} cx=".32" cy=".26" r=".75">
+      <stop offset="0" stop-color="#fff" stop-opacity=".34" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </radialGradient>
+    <filter id={`${id}-glow`} x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.2" />
+    </filter>
+  </defs>
+  <g class="orb-ring">
+    {levels.map((level, bar) => (
+      <line x1="28" y1="11.5" x2="28" y2="2" transform={`rotate(${(bar * 360) / levels.length} 28 28)`} style={`--level:${level.toFixed(3)}`} />
+    ))}
+  </g>
+  <circle class="orb-glow" cx="28" cy="28" r="12" filter={`url(#${id}-glow)`} />
+  <g class="orb-core">
+    <circle class="orb-fill" cx="28" cy="28" r="12" fill={`url(#${id}-fill)`} />
+    <circle cx="28" cy="28" r="12" fill={`url(#${id}-light)`} />
+    <circle cx="28" cy="28" r="11.75" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".5" />
+  </g>
+</svg>

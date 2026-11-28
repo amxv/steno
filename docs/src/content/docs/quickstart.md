@@ -32,6 +32,6 @@ Keys are stored in your login Keychain. To check them, click **Test** in **Setti
 
 ## Dictate
 
-Click into a text field. Tap and release **fn**, say "The meeting starts at nine tomorrow morning," then tap **fn** again. The pill shows the recording, then transcription and cleanup, and the text is pasted into the field. It also stays on your clipboard.
+Click into a text field. Tap and release **fn**, say "The meeting starts at nine tomorrow morning," then tap **fn** again. A colored indicator at the bottom of the screen follows your voice while you record. steno then shows transcription and cleanup, and the text is pasted into the field. It also stays on your clipboard.
 
 Next: [Using steno](/docs/using-steno) covers shortcuts, cancelling and retrying; [Cleanup](/docs/cleanup) covers how your words are edited and how to adjust it.

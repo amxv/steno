@@ -9,6 +9,7 @@ category: Guides
 
 Tap **fn** on its own to start, speak, and tap it again to finish. Pressing fn together with another key leaves that shortcut to the app you're in. A recording stops by itself after ten minutes.
 
+- **An indicator floats at the bottom of the screen** while you record: a circle in a new color each time, with a ring that rises with your voice and rests when you pause.
 - **Pauses are fine.** Stop to think as long as you like; long silences are shortened before upload, so they cost nothing.
 - **Sound is muted** while you record and comes back the moment you stop.
 - **Esc cancels**, during recording or while steno is still working. A tap shorter than a third of a second is ignored.
