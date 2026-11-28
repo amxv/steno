@@ -1,0 +1,113 @@
+import AVFoundation
+import CoreAudio
+import OSLog
+import StenoCore
+
+nonisolated private let audioLog = Logger(subsystem: "com.amxv.steno", category: "recorder")
+
+nonisolated enum CaptureEvent: Sendable {
+    case progress(level: Double, elapsed: Double)
+    case limitReached, deviceChanged
+    case failure(String)
+}
+
+/// The tap callback may overlap shutdown. Close the encoder only after the last write.
+nonisolated private final class CaptureSink: @unchecked Sendable {
+    private let lock = NSLock()
+    private let writer: AudioFileWriter
+    private var accepting = true
+    private var firstBuffer = true
+    private let toggleTime: UInt64
+    private let emit: @Sendable (CaptureEvent) -> Void
+
+    init(writer: AudioFileWriter, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) {
+        self.writer = writer
+        self.toggleTime = toggleTime
+        self.emit = emit
+    }
+
+    func receive(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) {
+        lock.withLock {
+            guard accepting else { return }
+            if firstBuffer {
+                firstBuffer = false
+                let now = time.isHostTimeValid ? time.hostTime : mach_absolute_time()
+                let ms = AVAudioTime.seconds(forHostTime: now - min(now, toggleTime)) * 1_000
+                audioLog.info("First audio captured \(ms, privacy: .public) ms after toggle")
+            }
+            do {
+                let progress = try writer.append(buffer)
+                if let level = progress.level { emit(.progress(level: level, elapsed: progress.duration)) }
+                if progress.reachedLimit {
+                    accepting = false
+                    emit(.limitReached)
+                }
+            } catch {
+                accepting = false
+                emit(.failure(error.localizedDescription))
+            }
+        }
+    }
+
+    func finish() throws -> RecordedAudio {
+        try lock.withLock {
+            accepting = false
+            return try writer.finish()
+        }
+    }
+}
+
+final class AudioRecorder {
+    private let engine = AVAudioEngine()
+    private var sink: CaptureSink?
+    private var installedTap = false
+    private var configurationObserver: NSObjectProtocol?
+    private var inputListener: AudioObjectPropertyListenerBlock?
+    private var inputAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                          mScope: kAudioObjectPropertyScopeGlobal,
+                                                          mElement: kAudioObjectPropertyElementMain)
+
+    func start(file: URL, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.unsupportedFormat }
+        let sink = CaptureSink(writer: try AudioFileWriter(url: file), toggleTime: toggleTime, emit: emit)
+        self.sink = sink
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, time in
+            sink.receive(buffer, at: time)
+        }
+        installedTap = true
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { @Sendable _ in emit(.deviceChanged) }
+        let listener: AudioObjectPropertyListenerBlock = { @Sendable _, _ in emit(.deviceChanged) }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &inputAddress, .main, listener) == noErr {
+            inputListener = listener
+        }
+        do {
+            try engine.start()
+            audioLog.info("Recorder started")
+        } catch {
+            _ = try? stop()
+            throw error
+        }
+    }
+
+    func stop() throws -> RecordedAudio? {
+        if let inputListener {
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &inputAddress, .main, inputListener)
+            self.inputListener = nil
+        }
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+            self.configurationObserver = nil
+        }
+        engine.stop()
+        if installedTap { engine.inputNode.removeTap(onBus: 0); installedTap = false }
+        defer { sink = nil }
+        guard let recording = try sink?.finish() else { return nil }
+        let bytes = (try? recording.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        audioLog.info("Recorder stopped, \(recording.duration, privacy: .public) seconds, \(bytes, privacy: .public) bytes")
+        return recording
+    }
+}

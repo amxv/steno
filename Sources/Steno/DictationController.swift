@@ -1,0 +1,147 @@
+import AppKit
+import AVFoundation
+import OSLog
+import StenoCore
+
+final class DictationController {
+    private let model: AppModel
+    private let hud = HUDController()
+    private let directory = URL.temporaryDirectory.appending(path: "steno-recordings", directoryHint: .isDirectory)
+    private let log = Logger(subsystem: "com.amxv.steno", category: "dictation")
+    private(set) var session = DictationSession()
+    private var generation = UUID()
+    private var toggleTime: UInt64 = 0
+    private var task: Task<Void, Never>?
+    private var recorder: AudioRecorder?
+    private var currentFile: URL?
+    var onStateChange: (() -> Void)?
+    var onMissingKey: (() -> Void)?
+
+    init(model: AppModel) throws {
+        self.model = model
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        for stale in try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            try fm.removeItem(at: stale)
+        }
+    }
+
+    func toggle() {
+        if session.state == .idle { toggleTime = mach_absolute_time() }
+        send(.toggle)
+    }
+
+    func cancel() { send(.cancel) }
+
+    private func send(_ event: DictationSession.Event) {
+        let previous = session.state
+        let effects = session.handle(event)
+        if previous != session.state {
+            log.info("Session \(previous.rawValue, privacy: .public) -> \(self.session.state.rawValue, privacy: .public)")
+            onStateChange?()
+        }
+        for effect in effects { perform(effect) }
+    }
+
+    private func perform(_ effect: DictationSession.Effect) {
+        switch effect {
+        case .prepare:
+            generation = UUID()
+            let token = generation
+            task = Task { await prepare(token: token) }
+        case .startRecording:
+            startRecorder()
+        case .stopRecording:
+            do {
+                guard let audio = try recorder?.stop() else { throw RecordingError.alreadyClosed }
+                recorder = nil
+                send(.recordingFinished(audio))
+            } catch { send(.failure(error.localizedDescription)) }
+        case .transcribe(let audio):
+            hud.show(.working("Transcribing"))
+            let token = generation
+            task = Task {
+                do {
+                    let reply = try await model.transcribe(file: audio.file)
+                    guard generation == token else { return }
+                    send(.transcribed(reply.text))
+                } catch {
+                    guard generation == token else { return }
+                    send(.failure(error.localizedDescription))
+                }
+            }
+        case .deliver(let text):
+            NSPasteboard.general.clearContents()
+            if NSPasteboard.general.setString(text, forType: .string) { send(.delivered) }
+            else { send(.failure("Could not write to the clipboard.")) }
+        case .reset:
+            generation = UUID()
+            task?.cancel()
+            task = nil
+            _ = try? recorder?.stop()
+            recorder = nil
+            if let currentFile, FileManager.default.fileExists(atPath: currentFile.path) {
+                do { try FileManager.default.removeItem(at: currentFile) }
+                catch { log.error("Unable to remove temporary recording") }
+            }
+            currentFile = nil
+            hud.hide()
+        case .toast(let message): hud.show(.toast(message))
+        case .error(let message): hud.show(.error(message))
+        case .pulse: hud.pulse()
+        }
+    }
+
+    private func prepare(token: UUID) async {
+        do {
+            let id = model.settings.transcription.providerID
+            _ = try model.settings.provider(id: id)
+            let key = try await model.secrets.key(for: id)
+            guard token == generation else { return }
+            guard key != nil else {
+                send(.failure(KeyError.missing.localizedDescription))
+                onMissingKey?()
+                return
+            }
+            let allowed: Bool
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .authorized: allowed = true
+            case .notDetermined: allowed = await AVCaptureDevice.requestAccess(for: .audio)
+            default: allowed = false
+            }
+            guard token == generation else { return }
+            guard allowed else {
+                send(.failure("Microphone access is off. Open Microphone Settings from the steno menu."))
+                return
+            }
+            send(.ready)
+        } catch {
+            guard token == generation else { return }
+            send(.failure(error.localizedDescription))
+        }
+    }
+
+    private func startRecorder() {
+        let file = directory.appending(path: "\(UUID().uuidString).m4a")
+        let token = generation
+        currentFile = file
+        let recorder = AudioRecorder()
+        self.recorder = recorder
+        do {
+            try recorder.start(file: file, toggleTime: toggleTime) { [weak self] event in
+                Task { @MainActor in
+                    guard let self, self.generation == token, self.session.state == .recording else { return }
+                    switch event {
+                    case let .progress(level, elapsed): self.hud.show(.recording(level: level, elapsed: elapsed))
+                    case .limitReached: self.send(.limitReached)
+                    case .deviceChanged:
+                        self.log.info("Input device changed; finishing captured audio")
+                        self.send(.deviceChanged)
+                    case let .failure(message): self.send(.failure(message))
+                    }
+                }
+            }
+            hud.show(.recording(level: 0, elapsed: 0))
+        } catch { send(.failure(error.localizedDescription)) }
+    }
+}

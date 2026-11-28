@@ -40,7 +40,7 @@ func runApp(startupCheck: Bool) throws {
     }
     let model = try AppModel()
     let app = NSApplication.shared
-    let delegate = AppDelegate(startupCheck: startupCheck, model: model)
+    let delegate = try AppDelegate(startupCheck: startupCheck, model: model)
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
     withExtendedLifetime((lock, delegate)) { app.run() }

@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import StenoCore
 import SwiftUI
 
 let stenoVersion = "0.1.0"
@@ -6,16 +8,29 @@ let stenoVersion = "0.1.0"
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
     private let model: AppModel
+    private let dictation: DictationController
+    private var toggleItem: NSMenuItem?
+    private var microphoneItem: NSMenuItem?
+    private var terminationSignal: DispatchSourceSignal?
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
 
-    init(startupCheck: Bool, model: AppModel) {
+    init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
         self.model = model
+        dictation = try DictationController(model: model)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
+        dictation.onStateChange = { [weak self] in self?.refreshDictationMenu() }
+        dictation.onMissingKey = { [weak self] in self?.openSettings() }
+        // Give an installer-requested quit the same cleanup path as the Quit menu item.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        source.resume()
+        terminationSignal = source
         if startupCheck {
             print("steno \(stenoVersion) startup OK")
             NSApp.terminate(nil)
@@ -25,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "steno")
         item.button?.toolTip = "steno dictation"
         let menu = NSMenu()
+        menu.delegate = self
+        toggleItem = menu.addItem(withTitle: "Start Dictation", action: #selector(toggleDictation), keyEquivalent: "")
+        toggleItem?.target = self
+        microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
+        microphoneItem?.target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "steno \(stenoVersion)", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
@@ -32,6 +53,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      keyEquivalent: "q").target = NSApp
         item.menu = menu
         statusItem = item
+        refreshDictationMenu()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { dictation.cancel() }
+
+    @objc private func toggleDictation() { dictation.toggle() }
+
+    @objc private func openMicrophoneSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    }
+
+    private func refreshDictationMenu() {
+        let state = dictation.session.state
+        let active = state != .idle
+        toggleItem?.title = active ? "Stop Dictation" : "Start Dictation"
+        toggleItem?.action = [.transcribing, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
+        statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",
+                                           accessibilityDescription: active ? "Dictation active" : "steno")
+        let permission = AVCaptureDevice.authorizationStatus(for: .audio)
+        microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }
 
     @objc private func openSettings() {
@@ -64,4 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editItem.submenu = edit
         NSApp.mainMenu = mainMenu
     }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) { refreshDictationMenu() }
 }
