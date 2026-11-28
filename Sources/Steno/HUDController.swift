@@ -11,35 +11,49 @@ enum HUDState {
 struct HUDContent: View {
     let state: HUDState
 
+    let samples: [Double]
+
     var body: some View {
-        HStack(spacing: 10) {
-            switch state {
-            case let .recording(level, elapsed, keyRejected):
-                Image(systemName: "mic.fill").foregroundStyle(.red)
-                HStack(alignment: .center, spacing: 3) {
-                    ForEach(0..<12) { index in
-                        Capsule().fill(index < Int(ceil(level * 12)) ? Color.primary : Color.secondary.opacity(0.25))
-                            .frame(width: 3, height: CGFloat(6 + index))
+        switch state {
+        case let .recording(_, elapsed, keyRejected):
+            HStack(spacing: 8) {
+                HStack(spacing: 2.5) {
+                    ForEach(samples.indices, id: \.self) { i in
+                        let position = Double(i) / Double(samples.count - 1)
+                        let envelope = 0.42 + 0.58 * sin(.pi * position)
+                        let height = 3 + 19 * envelope * pow(samples[i], 1.35)
+                        Capsule().fill(.white).frame(width: 2.8, height: height)
                     }
                 }
-                Text(String(format: "%d:%02d", Int(elapsed) / 60, Int(elapsed) % 60))
-                    .monospacedDigit().foregroundStyle(.secondary)
+                .animation(.easeInOut(duration: 0.09), value: samples)
                 if keyRejected { Text("Transcription key rejected").foregroundStyle(.orange) }
-            case let .working(label):
-                ProgressView().controlSize(.small)
-                Text(label)
-            case let .toast(message):
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(message)
-            case let .error(message):
-                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                Text(message)
             }
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .background(.black, in: Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : "Recording")
+            .accessibilityValue(Text("\(Int(elapsed)) seconds"))
+        default:
+            HStack(spacing: 10) {
+                switch state {
+                case let .working(label):
+                    ProgressView().controlSize(.small)
+                    Text(label)
+                case let .toast(message):
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(message)
+                case let .error(message):
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                    Text(message)
+                case .recording: EmptyView()
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(minWidth: 120)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         }
-        .font(.system(size: 13, weight: .medium))
-        .frame(maxWidth: 428)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -49,6 +63,7 @@ private final class HUDPanel: NSPanel {
 }
 
 final class HUDController {
+    private var samples = Array(repeating: 0.0, count: 11)
     private var panel: NSPanel?
     private var host: NSHostingController<HUDContent>?
     private var dismissal: Task<Void, Never>?
@@ -67,7 +82,12 @@ final class HUDController {
 
     func layoutPanel(_ state: HUDState, in visible: NSRect) -> NSPanel {
         let panel = self.panel ?? makePanel()
-        let view = HUDContent(state: state)
+        if case let .recording(level, elapsed, _) = state {
+            if elapsed == 0 { samples = Array(repeating: 0, count: samples.count) }
+            samples.removeFirst()
+            samples.append(min(1, max(0, level)))
+        }
+        let view = HUDContent(state: state, samples: samples)
         if let host {
             host.rootView = view
         } else {
@@ -76,7 +96,7 @@ final class HUDController {
             self.host = host
         }
         guard let host else { return panel }
-        let width = min(max(120, host.view.fittingSize.width), min(visible.width, 460))
+        let width = min(ceil(host.sizeThatFits(in: NSSize(width: 460, height: 160)).width), visible.width)
         let fit = host.sizeThatFits(in: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
         let size = NSSize(width: width, height: max(36, ceil(fit.height)))
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 18, width: width, height: size.height),
@@ -118,14 +138,7 @@ final class HUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
-        let effect = NSVisualEffectView()
-        effect.material = .hudWindow
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = 18
-        effect.layer?.masksToBounds = true
-        panel.contentView = effect
+        panel.contentView = NSView()
         self.panel = panel
         return panel
     }
