@@ -176,7 +176,7 @@ enum AgentCommands {
         let override = ProcessInfo.processInfo.environment["STENO_PROVIDER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
         let model = try override.map { try AppModel(store: store, secrets: FixedSecretStore(key: $0)) } ?? AppModel(store: store)
         let corrected = model.correct(raw)
-        let screen = screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: screenTerms)
+        let screen = screenTerms.isEmpty ? nil : ScreenContext(terms: screenTerms)
         let reply = try await model.clean(corrected, target: target, choice: choice, screen: screen, instructions: instructions)
         let config = reply.config
         return .init(dictionaryCorrected: corrected, cleaned: reply.result.text, outcome: reply.result.outcome.rawValue,

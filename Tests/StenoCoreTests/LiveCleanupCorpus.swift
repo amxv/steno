@@ -162,7 +162,7 @@ func liveCleanupCorpus() async throws {
             let vocabulary = sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) }
             // The app runs the dictionary before cleanup; so does the corpus.
             let corrected = DictionaryReplacer(entries: vocabulary.map { DictionaryEntry(term: $0) }).apply(to: sample.raw)
-            let screen = sample.screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: sample.screenTerms)
+            let screen = sample.screenTerms.isEmpty ? nil : ScreenContext(terms: sample.screenTerms)
             var config = settings.cleanup
             config.customInstructions = sample.instructions
             let result = try await CleanupRunner.run(corrected) { [config] chunk in

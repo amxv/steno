@@ -61,25 +61,25 @@ private func systemText(_ body: [String: JSONValue]) -> String {
 @Test func promptAddsTheScreenRuleOnlyWithScreenContext() {
     let plain = CleanupPrompt.destination(target: target, vocabulary: ["Quorvex"])
     #expect(plain == CleanupPrompt.destination(target: target, vocabulary: ["Quorvex"], screen: nil))
-    #expect(plain == CleanupPrompt.destination(target: target, vocabulary: ["Quorvex"], screen: ScreenContext(processID: 1)))
+    #expect(plain == CleanupPrompt.destination(target: target, vocabulary: ["Quorvex"], screen: ScreenContext()))
     #expect(!plain.contains("Screen context"))
 
-    let both = CleanupPrompt.destination(target: target, vocabulary: [], screen: ScreenContext(processID: 1, image: jpeg, terms: ["NoMac"]))
+    let both = CleanupPrompt.destination(target: target, vocabulary: [], screen: ScreenContext(image: jpeg, terms: ["NoMac"]))
     #expect(both.contains("a screenshot of the window the text will be pasted into, then the names and terms"))
     #expect(both.contains("never swap in a different name from the screen"))
     #expect(both.contains("Screen context.") && both.hasSuffix("every name is spelled the same way each time."))
 
-    let image = CleanupPrompt.destination(target: target, vocabulary: [], screen: ScreenContext(processID: 1, image: jpeg))
+    let image = CleanupPrompt.destination(target: target, vocabulary: [], screen: ScreenContext(image: jpeg))
     #expect(image.contains("holds a screenshot of the window the text will be pasted into.") && !image.contains("<screen_terms>"))
 
-    let terms = CleanupPrompt.system(target: target, vocabulary: [], screen: ScreenContext(processID: 1, terms: ["NoMac"]))
+    let terms = CleanupPrompt.system(target: target, vocabulary: [], screen: ScreenContext(terms: ["NoMac"]))
     #expect(terms.contains("inside <screen_terms> tags") && !terms.contains("screenshot"))
     #expect(CleanupPrompt.screenTerms(["NoMac", "check:all"]) == "<screen_terms>\nNoMac, check:all\n</screen_terms>")
 }
 
 @Test func claudeReceivesTheScreenshotAndTermsBeforeTheTranscript() async throws {
     let settings = ModelCatalog.defaultCleanup.applied(to: CleanupSettings())
-    let screen = ScreenContext(processID: 1, image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac", "check:all"])
+    let screen = ScreenContext(image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac", "check:all"])
     let client = CleanupClient { request in
         let fields = try body(request)
         #expect(systemText(fields).contains("then the names and terms in that window spelled exactly"))
@@ -105,7 +105,7 @@ private func systemText(_ body: [String: JSONValue]) -> String {
 
 @Test func otherProvidersGetTermsWithoutTheScreenshot() async throws {
     let settings = ModelCatalog.keylessCleanup.applied(to: CleanupSettings())
-    let screen = ScreenContext(processID: 1, image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac"])
+    let screen = ScreenContext(image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac"])
     let client = CleanupClient { request in
         let fields = try body(request)
         guard case .array(let messages)? = fields["messages"], messages.count == 2,
@@ -127,13 +127,13 @@ private func systemText(_ body: [String: JSONValue]) -> String {
         #expect(messages[1] == .object(["role": .string("user"), "content": .string("<transcript>\nsend it\n</transcript>")]))
         return reply(request, #"{"choices":[{"message":{"content":"Send it."}}]}"#)
     }
-    _ = try await imageOnly.complete("send it", target: target, screen: ScreenContext(processID: 1, image: jpeg),
+    _ = try await imageOnly.complete("send it", target: target, screen: ScreenContext(image: jpeg),
                                      provider: .deepInfra, apiKey: "test-only", settings: settings)
 }
 
 @Test func withoutScreenContextTheRequestIsUnchanged() async throws {
     let settings = ModelCatalog.defaultCleanup.applied(to: CleanupSettings())
-    for screen in [nil, ScreenContext(processID: 1)] {
+    for screen in [nil, ScreenContext()] {
         let client = CleanupClient { request in
             let fields = try body(request)
             #expect(!systemText(fields).contains("Screen context"))
@@ -171,8 +171,8 @@ private func systemText(_ body: [String: JSONValue]) -> String {
 }
 
 @Test func emptyScreenContextHasNothingToSend() {
-    #expect(ScreenContext(processID: 1).isEmpty)
-    #expect(!ScreenContext(processID: 1, terms: ["NoMac"]).isEmpty)
-    let full = ScreenContext(processID: 7, image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac"])
-    #expect(full.withoutImage() == ScreenContext(processID: 7, terms: ["NoMac"]))
+    #expect(ScreenContext().isEmpty)
+    #expect(!ScreenContext(terms: ["NoMac"]).isEmpty)
+    let full = ScreenContext(image: jpeg, imageWidth: 2, imageHeight: 1, terms: ["NoMac"])
+    #expect(full.withoutImage() == ScreenContext(terms: ["NoMac"]))
 }

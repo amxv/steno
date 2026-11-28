@@ -46,7 +46,7 @@ struct CleanupSettingsSection: View {
                 catch { toggleError = error.localizedDescription }
             })) {
                 Text("Use screen context")
-                Text("Send a screenshot of the window you dictate into, with the names read from it, so cleanup spells names and terms the way they appear on screen.")
+                Text("Send a screenshot of the window you start recording in, with the names read from it, so cleanup spells names and terms the way they appear on screen.")
             }
             .disabled(!app.settings.cleanup.enabled)
             if app.settings.cleanup.enabled && app.settings.cleanup.screenContext && !screenRecording {

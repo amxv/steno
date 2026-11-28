@@ -23,9 +23,9 @@ final class DictationController {
     private var rawTranscript = ""
     private var durationSeconds = 0.0
     private var target = CleanupTarget(name: "the active app", style: .plain)
-    /// The app the dictation is delivered to, chosen at stop.
-    private var targetPID: pid_t?
-    /// Read while the user speaks. Cleanup takes it only if it is ready and from `targetPID`.
+    /// The window focused when recording started, read while the user speaks.
+    /// Cleanup takes it if it is ready, even when the dictation goes to another app:
+    /// starting in a window is how the user picks what cleanup sees.
     private var screenContext: ScreenContext?
     private var screenTask: Task<Void, Never>?
     var onStateChange: (() -> Void)?
@@ -93,7 +93,6 @@ final class DictationController {
         case .stopRecording:
             let app = NSWorkspace.shared.frontmostApplication
             target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
-            targetPID = app?.processIdentifier
             do {
                 guard let audio = try recorder?.stop() else { throw RecordingError.alreadyClosed }
                 recorder = nil
@@ -146,9 +145,8 @@ final class DictationController {
             let token = generation
             timing?.cleanupStart = .now
             timing?.cleanup = "cancelled"
-            // Never wait for the capture: a context still being read, or read from an
-            // app the dictation no longer goes to, is left out.
-            let screen = screenContext.flatMap { $0.processID == targetPID ? $0 : nil }
+            // Never wait for the capture: a context still being read is left out.
+            let screen = screenContext
             capture?.screen = screen
             task = Task {
                 do {
@@ -201,7 +199,6 @@ final class DictationController {
             screenTask?.cancel()
             screenTask = nil
             screenContext = nil
-            targetPID = nil
             pipeline = nil
             keyRejected = false
             rawTranscript = ""

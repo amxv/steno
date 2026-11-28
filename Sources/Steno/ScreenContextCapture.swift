@@ -35,7 +35,7 @@ enum ScreenContextCapture {
             terms = await Task.detached(priority: .userInitiated) { ScreenTerms.extract(lines, unknown: unknown) }.value
         }
         let image = await shot
-        let context = ScreenContext(processID: pid, image: image?.data, imageWidth: image?.width ?? 0,
+        let context = ScreenContext(image: image?.data, imageWidth: image?.width ?? 0,
                                     imageHeight: image?.height ?? 0, terms: terms)
         let ms = Int(start.duration(to: .now).secondsValue * 1000)
         log.info("Screen context terms=\(terms.count, privacy: .public) image=\(context.imageWidth, privacy: .public)x\(context.imageHeight, privacy: .public) bytes=\(context.image?.count ?? 0, privacy: .public) nodes=\(tree?.nodes ?? 0, privacy: .public) ms=\(ms, privacy: .public)")
