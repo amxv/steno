@@ -139,3 +139,5 @@ footer .wordmark { font-size: 2rem; }
   nav { gap: .85rem; }
   h1 { font-size: 19vw; }
 }
+.icon { display: inline-flex; align-self: center; }
+.icon svg { display: block; }

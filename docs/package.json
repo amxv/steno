@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
-    "@fontsource/instrument-serif": "^5.3.0"
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@lucide/astro": "^1.83.0"
   }
 }
