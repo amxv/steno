@@ -230,6 +230,11 @@ extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         refreshDictationMenu()
         refreshCreditsMenu()
+    }
+
+    /// Fetches the balance in the background each time the menu opens; the open
+    /// menu's row updates when the reply arrives.
+    func menuWillOpen(_ menu: NSMenu) {
         credits.refresh(.menuOpened)
     }
 }

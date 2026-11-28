@@ -302,8 +302,11 @@ private func fetch(_ console: Console) async throws -> ConsoleCredits {
 
     let recent = ConsoleCreditsState(connected: true, credits: fresh, lastAttempt: now)
     #expect(recent.shouldRefresh(.manual, now: now))
-    #expect(!recent.shouldRefresh(.menuOpened, now: now.addingTimeInterval(4 * 60)))
-    #expect(recent.shouldRefresh(.menuOpened, now: now.addingTimeInterval(5 * 60)))
+    // Every menu open fetches, apart from a short debounce against quick reopens.
+    #expect(!recent.shouldRefresh(.menuOpened, now: now.addingTimeInterval(1)))
+    #expect(recent.shouldRefresh(.menuOpened, now: now.addingTimeInterval(ConsoleCreditsState.menuOpenDebounce)))
+    #expect(recent.shouldRefresh(.menuOpened, now: now.addingTimeInterval(60)))
+    #expect(ConsoleCreditsState.menuOpenDebounce <= 5)
     #expect(!recent.shouldRefresh(.usageTab, now: now.addingTimeInterval(60)))
     #expect(recent.shouldRefresh(.usageTab, now: now.addingTimeInterval(2 * 60)))
     #expect(!recent.shouldRefresh(.scheduled, now: now.addingTimeInterval(20 * 60)))
@@ -318,6 +321,38 @@ private func fetch(_ console: Console) async throws -> ConsoleCredits {
     let limited = ConsoleCreditsState(connected: true, error: .rateLimited, lastAttempt: now)
     #expect(!limited.shouldRefresh(.usageTab, now: now.addingTimeInterval(10 * 60)))
     #expect(limited.shouldRefresh(.usageTab, now: now.addingTimeInterval(15 * 60)))
+    #expect(!limited.shouldRefresh(.menuOpened, now: now.addingTimeInterval(10 * 60)))
+    #expect(limited.shouldRefresh(.menuOpened, now: now.addingTimeInterval(15 * 60)))
+
+    // A failure that isn't a rejection or a rate limit retries on the next open.
+    let offline = ConsoleCreditsState(connected: true, credits: fresh, error: .network, lastAttempt: now)
+    #expect(offline.shouldRefresh(.menuOpened, now: now.addingTimeInterval(60)))
+    #expect(!ConsoleCreditsState(connected: false).shouldRefresh(.menuOpened, now: now))
+}
+
+@Test func menuRowChangesOnlyForANewReading() {
+    let credits = ConsoleCredits(balanceMinor: 18725, fetchedAt: now)
+    #expect(ConsoleCreditsState().menuRow(now: now) == nil)
+    #expect(ConsoleCreditsState(connected: false, credits: credits).menuRow(now: now) == nil)
+
+    let current = ConsoleCreditsState(connected: true, credits: credits, lastAttempt: now)
+    let row = current.menuRow(now: now, locale: us)
+    #expect(row == .init(title: "Claude API balance: $187.25", dimmed: false))
+    // Starting a refresh leaves the open menu's row as it is.
+    var refreshing = current
+    refreshing.refreshing = true
+    #expect(refreshing.menuRow(now: now, locale: us) == row)
+
+    var updated = current
+    updated.organizations = [ConsoleCredits(balanceMinor: 18000, fetchedAt: now)]
+    #expect(updated.menuRow(now: now, locale: us) == .init(title: "Claude API balance: $180.00", dimmed: false))
+
+    var failed = current
+    failed.error = .network
+    #expect(failed.menuRow(now: now, locale: us) == .init(title: "Claude API balance: $187.25", dimmed: true))
+    #expect(current.menuRow(now: now.addingTimeInterval(60 * 60), locale: us)?.dimmed == true)
+    #expect(ConsoleCreditsState(connected: true, error: .network).menuRow(now: now, locale: us)
+        == .init(title: "Claude API balance: $–", dimmed: true))
 }
 
 @Test func staleAndErrorStatesExplainThemselves() {

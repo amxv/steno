@@ -18,6 +18,9 @@ public struct ConsoleCreditsState: Sendable, Equatable {
     public static let staleAfter: TimeInterval = 60 * 60
     /// Scheduled refreshes run this far apart.
     public static let interval: TimeInterval = 30 * 60
+    /// Opening the menu refreshes unless an attempt ended this recently, so quickly
+    /// reopening it doesn't repeat the request.
+    public static let menuOpenDebounce: TimeInterval = 3
 
     public init(connected: Bool? = nil, credits: ConsoleCredits? = nil, error: ConsoleCreditsError? = nil,
                 lastAttempt: Date? = nil, refreshing: Bool = false) {
@@ -52,7 +55,7 @@ public struct ConsoleCreditsState: Sendable, Equatable {
         switch trigger {
         case .manual, .launch: return true
         case .usageTab: return age >= 2 * 60
-        case .menuOpened: return age >= 5 * 60
+        case .menuOpened: return age >= Self.menuOpenDebounce
         case .scheduled: return age >= Self.interval - 30
         }
     }
@@ -72,6 +75,23 @@ public struct ConsoleCreditsState: Sendable, Equatable {
             return error == nil ? "$…" : "$–"
         }
         return credits.format(credits.balanceMinor, locale: locale)
+    }
+
+    /// The menu row as drawn: its title and whether it is dimmed. Nil hides the row.
+    /// Refreshing doesn't change it, so the open menu redraws only for a new reading.
+    public func menuRow(now: Date, locale: Locale = .current) -> MenuRow? {
+        guard let text = menuText(locale: locale) else { return nil }
+        // A dimmed row is out of date or unknown.
+        return MenuRow(title: "Claude API balance: \(text)", dimmed: credits == nil || isStale(now: now))
+    }
+
+    public struct MenuRow: Sendable, Equatable {
+        public var title: String
+        public var dimmed: Bool
+        public init(title: String, dimmed: Bool) {
+            self.title = title
+            self.dimmed = dimmed
+        }
     }
 
     /// "just now", "5 min ago", "3 h ago" or a date.
