@@ -53,6 +53,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public private(set) var schemaVersion = currentSchema
     public var providers = [Provider.deepInfra]
     public var transcription = TranscriptionSettings()
+    public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
 
     public init() {}
@@ -62,6 +63,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         guard version <= Self.currentSchema else { throw SettingsError.newerSchema(version) }
         providers = try fields.decodeIfPresent([Provider].self, forKey: .providers) ?? providers
         transcription = try fields.decodeIfPresent(TranscriptionSettings.self, forKey: .transcription) ?? transcription
+        cleanup = try fields.decodeIfPresent(CleanupSettings.self, forKey: .cleanup) ?? cleanup
         hotkey = try fields.decodeIfPresent(HotkeyBinding.self, forKey: .hotkey) ?? hotkey
     }
 

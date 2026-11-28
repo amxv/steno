@@ -125,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let state = dictation.session.state
         let active = state != .idle
         toggleItem?.title = active ? "Stop Dictation" : "Start Dictation"
-        toggleItem?.action = [.transcribing, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
+        toggleItem?.action = [.transcribing, .cleaning, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
         statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",
                                            accessibilityDescription: active ? "Dictation active" : "steno")
         let permission = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: model)))
             window.title = "steno Settings"
             window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 540, height: 330))
+            window.setContentSize(NSSize(width: 560, height: 470))
             window.center()
             settingsWindow = window
         }

@@ -89,9 +89,22 @@ do {
             .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { fail("Expected a key on stdin") }
         try await model.secrets.setKey(key, for: provider.id)
         print("Key stored")
-    } else if args.count == 2, args[0] == "--transcribe-file" {
-        let reply = try await AppModel().transcribe(file: URL(filePath: args[1]))
+    } else if args.first == "--transcribe-file" {
+        let style: FormattingStyle
+        if args.count == 2 { style = .plain }
+        else if args.count == 4, args[2] == "--style", let value = FormattingStyle(rawValue: args[3]) { style = value }
+        else { fail("Usage: --transcribe-file <path> [--style plain|terminal|markdown]") }
+        let model = try AppModel()
+        let reply = try await model.transcribe(file: URL(filePath: args[1]))
         print("Transcript: \(reply.text)\nTranscription time: \(String(format: "%.2f s", reply.seconds))")
+        if model.settings.cleanup.enabled && !reply.text.isEmpty {
+            let target = CleanupTarget(name: "the target app", style: style)
+            let clean = try await model.clean(reply.text, target: target)
+            if let reason = clean.result.skippedReason { print("Cleanup skipped: \(reason)") }
+            print("Cleaned: \(clean.result.text)\nCleanup time: \(String(format: "%.2f s", clean.seconds))")
+        } else {
+            print("Cleaned: \(reply.text)\nCleanup time: 0.00 s (skipped)")
+        }
     } else {
         fail("Unknown command or invalid argument count")
     }

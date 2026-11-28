@@ -24,7 +24,7 @@ private func transcribing() -> DictationSession {
     var session = transcribing()
     #expect(session.handle(.toggle) == [.pulse])
     #expect(session.state == .transcribing)
-    #expect(session.handle(.transcribed("hello")) == [.deliver("hello")])
+    #expect(session.handle(.transcribed("hello", cleanupEnabled: false)) == [.deliver("hello")])
     #expect(session.handle(.delivered(pastePosted: false)) == [.reset, .toast("Copied to clipboard")])
     #expect(session.handle(.delivered(pastePosted: false)).isEmpty)
     #expect(session.state == .idle)
@@ -32,9 +32,24 @@ private func transcribing() -> DictationSession {
 
 @Test func successfulPasteDismissesHUDWithoutAToast() {
     var session = transcribing()
-    _ = session.handle(.transcribed("hello"))
+    _ = session.handle(.transcribed("hello", cleanupEnabled: false))
     #expect(session.handle(.delivered(pastePosted: true)) == [.reset])
     #expect(session.state == .idle)
+}
+
+@Test func cleanupCanBeCancelledAndFailureStillDeliversText() {
+    var session = transcribing()
+    #expect(session.handle(.transcribed("hello", cleanupEnabled: true)) == [.clean("hello")])
+    #expect(session.state == .cleaning)
+    #expect(session.handle(.toggle) == [.pulse])
+    var cancelled = session
+    #expect(cancelled.handle(.cancel) == [.reset])
+    #expect(cancelled.handle(.cleaned("late", skipped: false)).isEmpty)
+    var success = session
+    #expect(success.handle(.cleaned("Hello.", skipped: false)) == [.deliver("Hello.")])
+    #expect(success.handle(.delivered(pastePosted: true)) == [.reset])
+    #expect(session.handle(.cleaned("hello", skipped: true)) == [.deliver("hello")])
+    #expect(session.handle(.delivered(pastePosted: true)) == [.reset, .toast("Cleanup skipped")])
 }
 
 @Test func discardsShortEmptyAndFailedDictations() {
@@ -42,7 +57,7 @@ private func transcribing() -> DictationSession {
     _ = session.handle(.toggle)
     #expect(session.handle(.recordingFinished(.init(file: file, duration: 0.29))) == [.reset])
     session = transcribing()
-    #expect(session.handle(.transcribed("")) == [.reset, .toast("Didn't catch that")])
+    #expect(session.handle(.transcribed("", cleanupEnabled: false)) == [.reset, .toast("Didn't catch that")])
     session = transcribing()
     #expect(session.handle(.failure("Unavailable")) == [.reset, .error("Unavailable")])
     #expect(session.state == .idle)
@@ -66,11 +81,11 @@ private func transcribing() -> DictationSession {
     var stopping = recording()
     _ = stopping.handle(.toggle)
     var delivering = transcribing()
-    _ = delivering.handle(.transcribed("hi"))
+    _ = delivering.handle(.transcribed("hi", cleanupEnabled: false))
     for var session in [preparing, recording(), stopping, transcribing(), delivering] {
         #expect(session.handle(.cancel) == [.reset])
         #expect(session.state == .idle)
-        #expect(session.handle(.transcribed("late")).isEmpty)
+        #expect(session.handle(.transcribed("late", cleanupEnabled: false)).isEmpty)
         #expect(session.handle(.ready).isEmpty)
     }
 }

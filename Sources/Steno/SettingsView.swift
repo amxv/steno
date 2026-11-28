@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var keyStored = false
     @State private var result = ""
     @State private var testing = false
+    @State private var generalError = ""
     @FocusState private var focus: Field?
     private enum Field { case key, model }
 
@@ -18,6 +19,15 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
+            Form {
+                Toggle("Clean up transcriptions", isOn: Binding(get: { app.settings.cleanup.enabled }, set: { enabled in
+                    do { try app.save { $0.cleanup.enabled = enabled }; generalError = "" }
+                    catch { generalError = error.localizedDescription }
+                }))
+                if !generalError.isEmpty { Text(generalError) }
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
             Form {
                 Section("DeepInfra") {
                     LabeledContent("API key") {
@@ -51,6 +61,7 @@ struct SettingsView: View {
                         .disabled(testing)
                     if !result.isEmpty { Text(result).textSelection(.enabled) }
                 }
+                CleanupSettingsSection(app: app, commitKey: commitKey)
             }
             .formStyle(.grouped)
             .tabItem { Label("Models", systemImage: "waveform") }

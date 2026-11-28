@@ -51,21 +51,26 @@ public struct TranscriptionClient: Sendable {
         append("\r\n--\(boundary)--\r\n")
         request.httpBody = body
 
-        let result: (Data, URLResponse)
-        do { result = try await transport(request) }
-        catch {
-            if Task.isCancelled { throw CancellationError() }
-            if (error as? URLError)?.code == .timedOut { throw ProviderError.timeout }
-            throw ProviderError.networkFailure
-        }
-        guard let response = result.1 as? HTTPURLResponse else { throw ProviderError.unreadableResponse }
-        guard (200..<300).contains(response.statusCode) else {
-            throw ProviderError.http(status: response.statusCode, body: result.0, apiKey: apiKey)
-        }
+        let data = try await providerData(for: request, apiKey: apiKey, transport: transport)
         struct Transcript: Decodable { let text: String }
-        guard let reply = try? JSONDecoder().decode(Transcript.self, from: result.0) else {
+        guard let reply = try? JSONDecoder().decode(Transcript.self, from: data) else {
             throw ProviderError.unreadableResponse
         }
         return reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+}
+
+func providerData(for request: URLRequest, apiKey: String, transport: ProviderTransport) async throws -> Data {
+    let result: (Data, URLResponse)
+    do { result = try await transport(request) }
+    catch {
+        if Task.isCancelled { throw CancellationError() }
+        if (error as? URLError)?.code == .timedOut { throw ProviderError.timeout }
+        throw ProviderError.networkFailure
+    }
+    guard let response = result.1 as? HTTPURLResponse else { throw ProviderError.unreadableResponse }
+    guard (200..<300).contains(response.statusCode) else {
+        throw ProviderError.http(status: response.statusCode, body: result.0, apiKey: apiKey)
+    }
+    return result.0
 }

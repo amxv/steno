@@ -33,4 +33,18 @@ final class AppModel: ObservableObject {
         let elapsed = start.duration(to: .now).components
         return (text, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
     }
+
+    func clean(_ text: String, target: CleanupTarget, vocabulary: [String] = []) async throws -> (result: CleanupResult, seconds: Double) {
+        let start = ContinuousClock.now
+        let config = settings.cleanup
+        let result = try await CleanupGuard.run(input: text) {
+            let provider = try settings.provider(id: config.providerID)
+            guard let key = try await secrets.key(for: provider.id) else { throw KeyError.missing }
+            let session = await sessions.session(for: provider.id)
+            return try await CleanupClient(session: session).complete(text, target: target, vocabulary: vocabulary,
+                                                                      provider: provider, apiKey: key, settings: config)
+        }
+        let elapsed = start.duration(to: .now).components
+        return (result, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+    }
 }

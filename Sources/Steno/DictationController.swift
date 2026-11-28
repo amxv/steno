@@ -14,6 +14,7 @@ final class DictationController {
     private var task: Task<Void, Never>?
     private var recorder: AudioRecorder?
     private var currentFile: URL?
+    private var target = CleanupTarget(name: "the active app", style: .plain)
     var onStateChange: (() -> Void)?
     var onMissingKey: (() -> Void)?
 
@@ -52,6 +53,8 @@ final class DictationController {
         case .startRecording:
             startRecorder()
         case .stopRecording:
+            let app = NSWorkspace.shared.frontmostApplication
+            target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
             do {
                 guard let audio = try recorder?.stop() else { throw RecordingError.alreadyClosed }
                 recorder = nil
@@ -64,10 +67,23 @@ final class DictationController {
                 do {
                     let reply = try await model.transcribe(file: audio.file)
                     guard generation == token else { return }
-                    send(.transcribed(reply.text))
+                    send(.transcribed(reply.text, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
                     send(.failure(error.localizedDescription))
+                }
+            }
+        case .clean(let text):
+            hud.show(.working("Cleaning up"))
+            let token = generation
+            task = Task {
+                do {
+                    let reply = try await model.clean(text, target: target)
+                    guard generation == token else { return }
+                    send(.cleaned(reply.result.text, skipped: reply.result.skippedReason != nil))
+                } catch {
+                    guard generation == token else { return }
+                    send(.cleaned(text, skipped: true))
                 }
             }
         case .deliver(let text):

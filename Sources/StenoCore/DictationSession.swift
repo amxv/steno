@@ -11,23 +11,26 @@ public struct RecordedAudio: Equatable, Sendable {
 
 public struct DictationSession {
     public enum State: String, Sendable {
-        case idle, preparing, recording, stopping, transcribing, delivering
+        case idle, preparing, recording, stopping, transcribing, cleaning, delivering
     }
     public enum Event {
         case toggle, ready, cancel, limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
-        case transcribed(String), delivered(pastePosted: Bool), failure(String)
+        case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
+        case delivered(pastePosted: Bool), failure(String)
     }
     public enum Effect: Equatable {
         case prepare, startRecording, stopRecording, reset, pulse
-        case transcribe(RecordedAudio), deliver(String), toast(String), error(String)
+        case transcribe(RecordedAudio), clean(String), deliver(String), toast(String), error(String)
     }
     public private(set) var state = State.idle
+    private var cleanupSkipped = false
     public init() {}
 
     public mutating func handle(_ event: Event) -> [Effect] {
         switch (state, event) {
         case (.idle, .toggle):
+            cleanupSkipped = false
             state = .preparing
             return [.prepare]
         case (.preparing, .ready):
@@ -40,14 +43,25 @@ public struct DictationSession {
             guard audio.duration >= 0.3 else { state = .idle; return [.reset] }
             state = .transcribing
             return [.transcribe(audio)]
-        case (.transcribing, .transcribed(let text)):
+        case (.transcribing, .transcribed(let text, let cleanupEnabled)):
             guard !text.isEmpty else { state = .idle; return [.reset, .toast("Didn't catch that")] }
+            if cleanupEnabled {
+                state = .cleaning
+                return [.clean(text)]
+            }
+            state = .delivering
+            return [.deliver(text)]
+        case (.cleaning, .cleaned(let text, let skipped)):
+            cleanupSkipped = skipped
             state = .delivering
             return [.deliver(text)]
         case (.delivering, .delivered(let pastePosted)):
             state = .idle
+            if cleanupSkipped {
+                return [.reset, .toast(pastePosted ? "Cleanup skipped" : "Copied to clipboard. Cleanup skipped.")]
+            }
             return pastePosted ? [.reset] : [.reset, .toast("Copied to clipboard")]
-        case (.transcribing, .toggle), (.delivering, .toggle), (.stopping, .toggle):
+        case (.transcribing, .toggle), (.cleaning, .toggle), (.delivering, .toggle), (.stopping, .toggle):
             return [.pulse]
         case (.idle, _):
             return []
