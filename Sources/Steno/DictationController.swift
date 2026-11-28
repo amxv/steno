@@ -72,8 +72,25 @@ final class DictationController {
             }
         case .deliver(let text):
             NSPasteboard.general.clearContents()
-            if NSPasteboard.general.setString(text, forType: .string) { send(.delivered) }
-            else { send(.failure("Could not write to the clipboard.")) }
+            guard NSPasteboard.general.setString(text, forType: .string) else {
+                log.error("Delivery failed to write the clipboard, pastePosted=false")
+                send(.failure("Could not write to the clipboard."))
+                return
+            }
+            let token = generation
+            task = Task {
+                let focus = await FocusInspector.inspect()
+                guard token == generation else { return }
+                var posted = false
+                if focus.accessible, focus.facts.verdict != .notEditable, AXIsProcessTrusted(),
+                   let events = PasteShortcut.events() {
+                    events.down.post(tap: .cghidEventTap)
+                    events.up.post(tap: .cghidEventTap)
+                    posted = true
+                }
+                log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
+                send(.delivered(pastePosted: posted))
+            }
         case .reset:
             generation = UUID()
             task?.cancel()

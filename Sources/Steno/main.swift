@@ -64,6 +64,13 @@ do {
             let stored = try await model.secrets.key(for: provider.id) != nil
             print("\(provider.name) key: \(stored ? "stored" : "missing")")
         }
+    } else if args.first == "--probe-focus" {
+        if args.count == 3, args[1] == "--delay", let delay = Int(args[2]), delay >= 0 {
+            try await Task.sleep(for: .seconds(delay))
+        } else if args.count != 1 {
+            fail("Usage: --probe-focus [--delay <nonnegative seconds>]")
+        }
+        print(await FocusInspector.inspect().description)
     } else if args.first == "--hotkey-monitor" {
         let seconds: Int
         if args.count == 1 { seconds = 10 }

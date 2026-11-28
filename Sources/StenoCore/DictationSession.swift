@@ -16,7 +16,7 @@ public struct DictationSession {
     public enum Event {
         case toggle, ready, cancel, limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
-        case transcribed(String), delivered, failure(String)
+        case transcribed(String), delivered(pastePosted: Bool), failure(String)
     }
     public enum Effect: Equatable {
         case prepare, startRecording, stopRecording, reset, pulse
@@ -44,9 +44,9 @@ public struct DictationSession {
             guard !text.isEmpty else { state = .idle; return [.reset, .toast("Didn't catch that")] }
             state = .delivering
             return [.deliver(text)]
-        case (.delivering, .delivered):
+        case (.delivering, .delivered(let pastePosted)):
             state = .idle
-            return [.reset, .toast("Copied to clipboard")]
+            return pastePosted ? [.reset] : [.reset, .toast("Copied to clipboard")]
         case (.transcribing, .toggle), (.delivering, .toggle), (.stopping, .toggle):
             return [.pulse]
         case (.idle, _):

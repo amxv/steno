@@ -25,8 +25,15 @@ private func transcribing() -> DictationSession {
     #expect(session.handle(.toggle) == [.pulse])
     #expect(session.state == .transcribing)
     #expect(session.handle(.transcribed("hello")) == [.deliver("hello")])
-    #expect(session.handle(.delivered) == [.reset, .toast("Copied to clipboard")])
-    #expect(session.handle(.delivered).isEmpty)
+    #expect(session.handle(.delivered(pastePosted: false)) == [.reset, .toast("Copied to clipboard")])
+    #expect(session.handle(.delivered(pastePosted: false)).isEmpty)
+    #expect(session.state == .idle)
+}
+
+@Test func successfulPasteDismissesHUDWithoutAToast() {
+    var session = transcribing()
+    _ = session.handle(.transcribed("hello"))
+    #expect(session.handle(.delivered(pastePosted: true)) == [.reset])
     #expect(session.state == .idle)
 }
 
