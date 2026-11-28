@@ -3,7 +3,7 @@ import SwiftUI
 import StenoCore
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, transcription, cleanup, providers, dictionary
+    case general, transcription, cleanup, providers, dictionary, usage
     var id: Self { self }
 
     var title: String {
@@ -13,6 +13,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .cleanup: "Cleanup"
         case .providers: "Providers"
         case .dictionary: "Dictionary"
+        case .usage: "Usage"
         }
     }
 
@@ -23,6 +24,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .cleanup: "wand.and.sparkles"
         case .providers: "server.rack"
         case .dictionary: "character.book.closed.fill"
+        case .usage: "chart.bar.xaxis"
         }
     }
 
@@ -33,6 +35,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .cleanup: .purple
         case .providers: .green
         case .dictionary: .orange
+        case .usage: .teal
         }
     }
 }
@@ -56,6 +59,7 @@ struct SettingsView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var controls: GeneralSettingsControls
+    let usage: UsageRecorder
 
     var body: some View {
         NavigationSplitView {
@@ -94,6 +98,8 @@ struct SettingsView: View {
             Form { ProviderSettingsSection(app: app) }.formStyle(.grouped)
         case .dictionary:
             DictionaryTab(app: app, navigation: navigation)
+        case .usage:
+            UsageTab(app: app, usage: usage)
         }
     }
 }

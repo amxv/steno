@@ -16,7 +16,7 @@ For paste decisions, steno checks accessibility roles and the presence of editin
 
 ## Local files and keys
 
-The **steno** folder in your user Library's **Application Support** contains `settings.json`, `dictionary.json` and `history.json`. History holds up to 50 delivered transcripts, including the raw text, final text, app name, date and recording duration. Choose **Recent → Clear History** to remove those entries.
+The **steno** folder in your user Library's **Application Support** contains `settings.json`, `dictionary.json` and `history.json`. History holds up to 50 delivered transcripts, including the raw text, final text, app name, date and recording duration. Choose **Recent → Clear History** to remove those entries. `usage.jsonl` records each billed request for the **Usage** pane: date, provider, model, audio seconds or token counts and any cost the provider reported, with no transcript text. Entries older than 60 days are dropped. `prices.json` caches the per-model prices DeepInfra publishes.
 
 API keys live in the login Keychain under the service `com.amxv.steno.provider-key`, with a separate account per provider. Keys stay out of settings and timing logs. The timing log records sizes, durations, the model that answered and the delivery outcome.
 

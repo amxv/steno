@@ -8,16 +8,23 @@ struct CleanupSettingsSection: View {
     @State private var result = ""
     @State private var testing = false
     @State private var toggleError = ""
+    @State private var custom = false
+    @State private var missingKey = false
     @FocusState private var editingParameters: Bool
 
     init(app: AppModel) {
         self.app = app
         _model = State(initialValue: app.settings.cleanup.model)
+        _parameters = State(initialValue: Self.json(app.settings.cleanup.extraBody))
+    }
+
+    private static func json(_ body: [String: JSONValue]) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let json = try? encoder.encode(app.settings.cleanup.extraBody)
-        _parameters = State(initialValue: json.flatMap { String(data: $0, encoding: .utf8) } ?? "{}")
+        return (try? encoder.encode(body)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
+
+    private var catalogTag: String { ModelCatalog.cleanupChoice(for: app.settings.cleanup)?.id ?? customModelTag }
 
     var body: some View {
         Section {
@@ -34,30 +41,65 @@ struct CleanupSettingsSection: View {
                 .settingsFooter()
         }
         Section {
-            ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { app.settings.cleanup.providerID }, set: { id in
-                do { try app.save { $0.cleanup.providerID = id }; result = "" }
-                catch { result = error.localizedDescription }
-            }), model: $model, knownModels: [CleanupSettings().model]) { _ = save() }
-            LabeledContent {
-                TextField("Extra parameters", text: $parameters, prompt: Text("{}"), axis: .vertical)
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(.body, design: .monospaced))
-                    .focused($editingParameters)
-                    .lineLimit(1...6)
-                    .onSubmit { save() }
-            } label: {
-                Text("Extra parameters")
-                Text("JSON merged into each request.")
+            Picker("Model", selection: Binding(get: { custom ? customModelTag : catalogTag }, set: { choose($0) })) {
+                Section("DeepInfra") {
+                    ForEach(ModelCatalog.cleanup.filter { $0.provider.kind == .openAI }) { Text($0.name).tag($0.id) }
+                }
+                Section("Anthropic") {
+                    ForEach(ModelCatalog.cleanup.filter { $0.provider.kind == .anthropic }) { Text($0.name).tag($0.id) }
+                }
+                Divider()
+                Text("Custom…").tag(customModelTag)
+            }
+            if missingKey {
+                SettingsMessage("\(ModelCatalog.cleanupChoice(for: app.settings.cleanup)?.name ?? "This model") needs an Anthropic API key. Until you add one under Providers → Anthropic → Edit…, cleanup uses \(ModelCatalog.keylessCleanup.name) on DeepInfra.")
+            }
+            if custom || catalogTag == customModelTag {
+                ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { app.settings.cleanup.providerID }, set: { id in
+                    do { try app.save { $0.cleanup.providerID = id }; result = "" }
+                    catch { result = error.localizedDescription }
+                }), model: $model) { _ = save() }
+                LabeledContent {
+                    TextField("Extra parameters", text: $parameters, prompt: Text("{}"), axis: .vertical)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                        .focused($editingParameters)
+                        .lineLimit(1...6)
+                        .onSubmit { save() }
+                } label: {
+                    Text("Extra parameters")
+                    Text("JSON merged into each request.")
+                }
             }
             SettingsTestRow(testing: testing, result: result) { Task { await test() } }
         } header: {
             Text("Model")
         } footer: {
-            Text("A fast model keeps paste latency low. Long dictations are cleaned in parallel parts.")
+            Text("A fast model keeps paste latency low. Long dictations are cleaned in parallel parts. Claude models need an Anthropic API key in Providers.")
                 .settingsFooter()
         }
         .onChange(of: editingParameters) { _, focused in if !focused { save() } }
+        .task(id: app.settings.cleanup) { missingKey = await app.needsAnthropicKey(app.settings.cleanup) }
+    }
+
+    /// Applies a catalog model with its request settings, adding its provider if needed.
+    private func choose(_ tag: String) {
+        guard tag != customModelTag, let choice = ModelCatalog.cleanup(id: tag) else {
+            custom = true
+            return
+        }
+        custom = false
+        do {
+            try app.save { settings in
+                settings.cleanup = choice.applied(to: settings.cleanup)
+                if !settings.providers.contains(where: { $0.id == choice.provider.id }) { settings.providers.append(choice.provider) }
+            }
+            model = choice.model
+            parameters = Self.json(choice.extraBody)
+            result = ""
+        } catch { result = error.localizedDescription; return }
+
     }
 
     @discardableResult private func save() -> Bool {

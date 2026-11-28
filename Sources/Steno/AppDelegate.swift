@@ -22,11 +22,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsNavigation = SettingsNavigation()
     private var statusItem: NSStatusItem?
     private var history: HistoryMenu?
+    private var dictionaryWatcher: DictionaryWatcher?
+    private var captureRetention: Timer?
+    private let usage: UsageRecorder
 
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
         self.model = model
         generalControls = GeneralSettingsControls(app: model)
+        usage = UsageRecorder(folder: model.store.file.deletingLastPathComponent())
+        model.usage = usage
+        usage.fetchModels = { [weak model] id in
+            guard let model else { throw CancellationError() }
+            return try await model.models(providerID: id)
+        }
         dictation = try DictationController(model: model)
     }
 
@@ -49,6 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("steno \(stenoVersion) startup OK")
             NSApp.terminate(nil)
             return
+        }
+        dictionaryWatcher = DictionaryWatcher(model: model)
+        Task { [usage, model] in await usage.refresh(providers: model.settings.providers) }
+        // Developer captures expire after 12 hours, whether or not capture is still on.
+        DeveloperCaptureDraft.pruneArchive()
+        captureRetention = Timer.scheduledTimer(withTimeInterval: 10 * 60, repeats: true) { _ in
+            DeveloperCaptureDraft.pruneArchive()
         }
         Task { await AudioRecorder.preloadAudioComponent() }
         let providerID = model.settings.transcription.providerID
@@ -90,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         permissionTimer?.invalidate()
+        captureRetention?.invalidate()
+        dictionaryWatcher?.stop()
         eventTap?.stop()
         dictation.quit()
         history?.finishPendingWrites()
@@ -162,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         generalControls.refreshLogin()
         if settingsWindow == nil {
-            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls))
+            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls, usage: usage))
             window.delegate = self
             settingsWindow = window
         }

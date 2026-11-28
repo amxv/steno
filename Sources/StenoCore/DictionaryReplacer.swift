@@ -25,7 +25,20 @@ public struct DictionaryReplacer: Sendable {
             let pattern = #"(?<![\p{L}\p{M}\p{N}_])(?=("# + literal + #")(?![\p{L}\p{M}\p{N}_]))"#
             guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
             return Rule(pattern: regex, term: variant.term)
-        }
+        } + valid.compactMap(Self.splitRule)
+    }
+
+    /// The recognizer often splits a compound name into words ("paper trail" for
+    /// Papertrail). A one-word term of six or more letters and digits also matches
+    /// with single spaces between its characters. These rules run after the
+    /// explicit ones, so a listed sound-alike always wins.
+    private static func splitRule(_ entry: DictionaryEntry) -> Rule? {
+        let term = entry.term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 6, term.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        let letters = term.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "[ \\t]?")
+        let pattern = #"(?<![\p{L}\p{M}\p{N}_])(?=("# + letters + #")(?![\p{L}\p{M}\p{N}_]))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
+        return Rule(pattern: regex, term: entry.term)
     }
 
     public func apply(to text: String) -> String {

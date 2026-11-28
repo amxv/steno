@@ -27,11 +27,19 @@ public enum JSONValue: Codable, Sendable, Equatable {
 }
 
 public struct CleanupSettings: Codable, Sendable, Equatable {
+    private enum CodingKeys: String, CodingKey { case enabled, providerID, model, extraBody, timeoutSeconds, defaultsRevision }
+    /// Bumped when the default model changes. A file from before revision 2 that
+    /// still holds the original default, Nemotron 3.5 Lightning with its stock
+    /// parameters, moves to `ModelCatalog.defaultCleanup` once. Anything else is kept.
+    static let currentDefaultsRevision = 2
+    static let retiredDefault = (providerID: Provider.deepInfra.id, model: "nvidia/NVIDIA-Nemotron-3.5-Lightning",
+                                 extraBody: ["reasoning_effort": JSONValue.string("none")])
+
     public var enabled = true
-    public var providerID = Provider.deepInfra.id
-    public var model = "nvidia/NVIDIA-Nemotron-3.5-Lightning"
-    public var extraBody: [String: JSONValue] = ["reasoning_effort": .string("none")]
-    public var timeoutSeconds: Double = 6
+    public var providerID = ModelCatalog.defaultCleanup.provider.id
+    public var model = ModelCatalog.defaultCleanup.model
+    public var extraBody = ModelCatalog.defaultCleanup.extraBody
+    public var timeoutSeconds = ModelCatalog.defaultCleanup.timeoutSeconds
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -41,5 +49,21 @@ public struct CleanupSettings: Codable, Sendable, Equatable {
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? model
         extraBody = try c.decodeIfPresent([String: JSONValue].self, forKey: .extraBody) ?? extraBody
         timeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .timeoutSeconds) ?? timeoutSeconds
+        let revision = try c.decodeIfPresent(Int.self, forKey: .defaultsRevision) ?? 1
+        if revision < 2, providerID == Self.retiredDefault.providerID, model == Self.retiredDefault.model,
+           extraBody == Self.retiredDefault.extraBody {
+            self = ModelCatalog.defaultCleanup.applied(to: CleanupSettings())
+            self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(providerID, forKey: .providerID)
+        try c.encode(model, forKey: .model)
+        try c.encode(extraBody, forKey: .extraBody)
+        try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+        try c.encode(Self.currentDefaultsRevision, forKey: .defaultsRevision)
     }
 }

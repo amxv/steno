@@ -15,4 +15,4 @@ For example, enter `Quorvex` as the term and `core vex` as a variant. “Restart
 
 After transcription, a local pass replaces listed variants and normalizes the term's own capitalization. It matches whole words or phrases case-insensitively and gives longer matches priority. If a short variant occurs inside a longer word, that word stays intact.
 
-When cleanup is enabled, steno also sends up to 500 dictionary terms as vocabulary. The cleanup model can recognize a similar-sounding word even if you have never listed that variant. Add a **Sounds like** entry for spellings you want applied deterministically. Speech transcription requests contain no dictionary terms.
+When cleanup is enabled, steno also sends up to 500 dictionary terms as vocabulary. The cleanup model can recognize a similar-sounding word even if you have never listed that variant. Add a **Sounds like** entry for spellings you want applied deterministically. A one-word term of six or more letters also matches when the transcript splits it into words, so "paper trail" becomes Papertrail without an entry. Speech transcription requests contain no dictionary terms.

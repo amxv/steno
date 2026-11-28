@@ -118,7 +118,7 @@ final class DictationController {
                         // The draft takes the files; reset archives them after delivery.
                         capture = DeveloperCaptureDraft(audio: audio, transcription: upload.settings.transcription,
                             reply: result.reply, corrected: corrected, cleanup: model.settings.cleanup,
-                            vocabularyTerms: min(500, model.entries.count { !$0.term.isEmpty }))
+                            vocabulary: model.vocabulary)
                         currentFile = nil
                         currentOriginal = nil
                     }
@@ -126,6 +126,11 @@ final class DictationController {
                     send(.transcribed(corrected, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
+                    if DeveloperCapture.isEnabled() {
+                        // Reset archives a copy; the recording stays in place for Retry.
+                        capture = DeveloperCaptureDraft(audio: audio, transcription: upload.settings.transcription,
+                                                        error: error.localizedDescription, cleanup: model.settings.cleanup)
+                    }
                     send(.failure(error.localizedDescription))
                 }
             }
@@ -142,10 +147,12 @@ final class DictationController {
                     timing?.cleanupSeconds = reply.seconds
                     timing?.cleanup = reply.result.outcome.rawValue
                     capture?.cleaned = reply.result
+                    capture?.cleanup = reply.config
                     send(.cleaned(reply.result.text, skipped: reply.result.skippedReason != nil))
                 } catch {
                     guard generation == token else { return }
                     timing?.cleanup = "failed"
+                    capture?.cleanupError = error.localizedDescription
                     send(.cleaned(text, skipped: true))
                 }
             }

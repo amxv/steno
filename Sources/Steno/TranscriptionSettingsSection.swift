@@ -7,6 +7,7 @@ struct TranscriptionSettingsSection: View {
     @State private var draft = ""
     @State private var result = ""
     @State private var testing = false
+    @State private var custom = false
 
     private var config: TranscriptionSettings { app.settings.transcription }
     private var selection: TranscriptionModel? { isFallback ? config.fallback : config.primary }
@@ -20,9 +21,16 @@ struct TranscriptionSettingsSection: View {
                 }
             }
             if let selection {
-                ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { selection.providerID }, set: {
-                    _ = save(providerID: $0)
-                }), model: $draft, knownModels: TranscriptionSettings.knownModels) { _ = save() }
+                Picker("Model", selection: Binding(get: { custom ? customModelTag : catalogTag(selection) }, set: { choose($0) })) {
+                    ForEach(ModelCatalog.transcription) { Text($0.name).tag($0.model) }
+                    Divider()
+                    Text("Custom…").tag(customModelTag)
+                }
+                if custom || catalogTag(selection) == customModelTag {
+                    ModelSelectionFields(providers: app.settings.providers.filter { $0.kind == .openAI },
+                                         providerID: Binding(get: { selection.providerID }, set: { _ = save(providerID: $0) }),
+                                         model: $draft) { _ = save() }
+                }
                 SettingsTestRow(testing: testing, result: result) { Task { await test() } }
             } else if !result.isEmpty {
                 SettingsMessage(result)
@@ -35,6 +43,22 @@ struct TranscriptionSettingsSection: View {
                 .settingsFooter()
         }
         .onChange(of: selection, initial: true) { _, selected in draft = selected?.model ?? ""; result = "" }
+    }
+
+    /// The catalog model in use, or the Custom tag.
+    private func catalogTag(_ selection: TranscriptionModel) -> String {
+        ModelCatalog.transcription.first { $0.model == selection.model && $0.providerID == selection.providerID }?.model
+            ?? customModelTag
+    }
+
+    private func choose(_ tag: String) {
+        guard tag != customModelTag, let choice = ModelCatalog.transcription.first(where: { $0.model == tag }) else {
+            custom = true
+            return
+        }
+        custom = false
+        draft = choice.model
+        _ = save(providerID: choice.providerID)
     }
 
     private func setEnabled(_ enabled: Bool) {
@@ -65,9 +89,10 @@ struct TranscriptionSettingsSection: View {
         testing = true
         defer { testing = false }
         do {
-            let bytes = try Data(contentsOf: TranscriptionPipeline.testClip())
+            let clip = try TranscriptionPipeline.testClip()
+            let bytes = try Data(contentsOf: clip)
             let start = ContinuousClock.now
-            let reply = try await app.transcriptionPipeline.request(selected, audio: bytes)
+            let reply = try await app.transcriptionPipeline.request(selected, audio: bytes, seconds: UsageRecorder.seconds(of: clip))
             guard selected == selection else { return }
             result = "\(reply) (\(String(format: "%.2f s", start.duration(to: .now).secondsValue)))"
         } catch {

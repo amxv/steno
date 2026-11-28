@@ -9,15 +9,34 @@ category: Guides
 
 | Role | DeepInfra model | When it runs |
 | --- | --- | --- |
-| Transcription | `Qwen/Qwen3-ASR-1.7B` | Receives the recording when you stop. |
+| Transcription | `nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B` | Receives the recording when you stop. |
 | Fallback transcription | `openai/whisper-large-v3-turbo` | Races a slow or failing primary when enabled. |
-| Cleanup | `nvidia/NVIDIA-Nemotron-3.5-Lightning` | Edits the dictionary-corrected transcript for the destination app. |
+| Cleanup | `claude-sonnet-5-5` on Anthropic | Edits the dictionary-corrected transcript for the destination app. Without an Anthropic key, `zai-org/GLM-5.3-Flash` on DeepInfra. |
 
-In Settings, the **Transcription** and **Cleanup** panes give each role a provider picker, an editable model ID and a **Test** button. For DeepInfra, the model menu includes known IDs. Use the exact ID your provider accepts. A transcription test sends the bundled speech clip to the selected model. A cleanup test sends a fixed sample for editing.
+**Settings → Transcription** lists these DeepInfra models, one click each: Nemotron 3.5 Transcribe 30B (default), Nemotron 3.5 ASR Streaming 0.6B, Qwen3 ASR 1.7B and 0.6B, and Whisper Large v3 and v3 Turbo. **Custom…** takes any provider and model ID.
+
+Installs that still had the earlier default, `Qwen/Qwen3-ASR-1.7B`, move to the new transcription default when they update. A model you picked yourself is kept, and Qwen stays in the model menu.
+
+In Settings, the **Transcription** and **Cleanup** panes give each role a model menu and a **Test** button. Picking a listed model takes one click. **Custom…** shows a provider picker and an editable model ID; use the exact ID your provider accepts. A transcription test sends the bundled speech clip to the selected model. A cleanup test sends a fixed sample for editing.
+
+## Cleanup models
+
+**Settings → Cleanup** lists DeepInfra and Anthropic models. Picking one also sets the request parameters and timeout it was tested with, for example turning off reasoning so replies stay fast. The default is Claude Sonnet 5.5, the least expensive Claude model that passed every check in steno's cleanup tests. Until you add an Anthropic key, cleanup uses GLM 5.3 Flash on DeepInfra, which also passed them. Nemotron 3.5 Lightning is the fastest choice but misses more grammar fixes.
+
+| Provider | Models |
+| --- | --- |
+| DeepInfra | Nemotron 3.5 Lightning, GLM 5.3 Flash, GLM 5.3, DeepSeek V4.1 Flash 1017, DeepSeek V4 Flash 0423, Inkling 2 Small, Inkling 2 Mini, Nemotron 3.5 Super VL, Nemotron 3 Ultra, Kimi K3.1 Pro, MiMo V2.6 Flash, MiMo V2.6 Pro |
+| Anthropic | Claude Opus 5.5, Claude Opus 5.5 Fast, Claude Sonnet 5.5, Claude Haiku 5.5 |
+
+Claude models run at low effort with the lightest thinking each model allows: adaptive on Opus 5.5, `between_tools` on Sonnet 5.5 and off on Haiku 5.5. Opus 5.5 Fast adds fast mode, which Anthropic bills at a higher rate. steno marks its fixed cleanup instructions for Anthropic's prompt cache, so dictations a few minutes apart read them at a tenth of the input price or less. Picking a Claude model adds the Anthropic provider. Open **Settings → Providers**, click **Edit…** next to Anthropic and paste an API key from the [Claude Console](https://platform.claude.com/settings/keys).
+
+## Usage and cost
+
+**Settings → Usage** predicts the monthly cost of DeepInfra speech-to-text, DeepInfra cleanup and Anthropic cleanup separately, with a chart of daily spending. It scales the spending of the last 7 days to 30 days, or of the time since steno started counting when that is shorter, and says which period it used. Speech is priced from the audio uploaded, including the short connection check at the start of each recording, at the prices DeepInfra publishes. DeepInfra cleanup uses the cost DeepInfra reports for each request. Anthropic cleanup uses Anthropic's published token prices, including prompt cache writes and reads and the fast mode premium. The figures are estimates; your provider's billing page is authoritative.
 
 ## Add or change a provider
 
-In the **Providers** pane, click **Add Provider…**. Enter a name, the OpenAI-compatible base URL and an API key. Include the API prefix, for example `https://api.deepinfra.com/v1/openai`. steno appends `audio/transcriptions` for speech or `chat/completions` for cleanup. HTTPS is required except for HTTP on localhost or a loopback IP.
+In the **Providers** pane, click **Add Provider…**. Enter a name, the OpenAI-compatible base URL and an API key. **Add Anthropic…** adds the Claude API, used for cleanup only. Include the API prefix, for example `https://api.deepinfra.com/v1/openai`. steno appends `audio/transcriptions` for speech or `chat/completions` for cleanup. HTTPS is required except for HTTP on localhost or a loopback IP.
 
 Save, then select that provider for the desired role. **Edit…** lets you change the name, URL or key. A blank key field keeps the saved key. Endpoint and credential changes apply to subsequent requests. To delete a provider, first move each role that uses it to another provider or turn off its fallback assignment. Deleting the provider removes its saved key.
 
@@ -29,7 +48,7 @@ The first successful model supplies the transcript. The losing upload is cancell
 
 ## Cleanup and extra parameters
 
-Toggle **Clean up transcriptions** in the **Cleanup** pane. Cleanup turns speech into flowing written text. It joins fragments that pauses split off, removes fillers, false starts and accidental repeats, and fixes punctuation, capitalization, homophones and misheard names. It keeps your meaning and every point you made, and it never summarizes. It also types spoken paths and commands literally. It receives formatting guidance for the app active at stop. If it times out, fails or returns text rejected by the content checks, delivery uses the dictionary-corrected transcript.
+Toggle **Clean up transcriptions** in the **Cleanup** pane. Cleanup turns speech into polished, grammatical written English that says what you meant. It joins fragments that pauses split off, removes fillers, false starts and accidental repeats, fixes grammar, prepositions, word forms, tangled sentences and misspoken words, and fixes punctuation, capitalization, homophones and misheard names. It keeps every point you made, in order, never adds facts and never summarizes. It also types spoken paths and commands literally. It receives formatting guidance for the app active at stop. If it times out, fails or returns text rejected by the content checks, delivery uses the dictionary-corrected transcript.
 
 A dictation longer than about 120 words is split at sentence ends into parts that are cleaned at the same time, so long dictations finish sooner. Each part has its own content checks. A rejected part is delivered as transcribed, and the rest stay cleaned.
 

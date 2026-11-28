@@ -95,9 +95,28 @@ func liveCleanupCorpus() async throws {
         Issue.record("Set STENO_LIVE_CLEANUP_KEY for the configured cleanup provider.")
         return
     }
-    let settings = try SettingsStore().load()
-    let provider = try settings.provider(id: settings.cleanup.providerID)
-    let client = CleanupClient(session: await ProviderSessions().session(for: provider.id))
+    var saved = try SettingsStore().load()
+    var selected = try saved.provider(id: saved.cleanup.providerID)
+    // Compare another model without changing saved settings: a `steno models` ID
+    // brings its provider and request settings, anything else is a model ID on the
+    // saved cleanup provider.
+    if let model = ProcessInfo.processInfo.environment["STENO_LIVE_CLEANUP_MODEL"], !model.isEmpty {
+        if let choice = ModelCatalog.cleanup(id: model) {
+            saved.cleanup = choice.applied(to: saved.cleanup)
+            selected = saved.providers.first { $0.id == choice.provider.id } ?? choice.provider
+        } else {
+            saved.cleanup.model = model
+        }
+    }
+    let settings = saved
+    let provider = selected
+    // STENO_LIVE_CLEANUP_NO_CACHE=1 turns off Anthropic prompt caching, to measure what it saves.
+    let caching = ProcessInfo.processInfo.environment["STENO_LIVE_CLEANUP_NO_CACHE"] != "1"
+    let client = CleanupClient(session: await ProviderSessions().session(for: provider.id), promptCaching: caching) { usage in
+        if usage.cacheReadTokens + usage.cacheWriteTokens > 0 {
+            print("CACHE read=\(usage.cacheReadTokens) write=\(usage.cacheWriteTokens) input=\(usage.inputTokens)")
+        }
+    }
     let ambient = ProcessInfo.processInfo.environment["STENO_LIVE_DICTIONARY"] == "1"
         ? ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"] : []
     for sample in try privateCorpusCases() + cases {
@@ -110,7 +129,9 @@ func liveCleanupCorpus() async throws {
         let start = ContinuousClock.now
         do {
             let vocabulary = sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) }
-            let result = try await CleanupRunner.run(sample.raw) { chunk in
+            // The app runs the dictionary before cleanup; so does the corpus.
+            let corrected = DictionaryReplacer(entries: vocabulary.map { DictionaryEntry(term: $0) }).apply(to: sample.raw)
+            let result = try await CleanupRunner.run(corrected) { chunk in
                 try await client.complete(chunk, target: .init(name: app, style: sample.style), vocabulary: vocabulary,
                                           provider: provider, apiKey: key, settings: settings.cleanup)
             }

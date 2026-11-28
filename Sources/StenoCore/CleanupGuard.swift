@@ -5,6 +5,15 @@ public struct CleanupResult: Sendable {
     public let skippedReason: String?
     public enum Outcome: String, Sendable { case completed, guardRejected, providerError, timeout }
     public let outcome: Outcome
+    /// The model's reply when the guard rejected it, kept for developer capture.
+    public let rejectedOutput: String?
+
+    public init(text: String, skippedReason: String?, outcome: Outcome, rejectedOutput: String? = nil) {
+        self.text = text
+        self.skippedReason = skippedReason
+        self.outcome = outcome
+        self.rejectedOutput = rejectedOutput
+    }
 }
 
 public enum CleanupGuard {
@@ -22,7 +31,8 @@ public enum CleanupGuard {
             let candidate = try await operation().trimmingCharacters(in: .whitespacesAndNewlines)
             try Task.checkCancellation()
             guard accepts(candidate, for: input) else {
-                return CleanupResult(text: input, skippedReason: "The cleanup response failed the text checks.", outcome: .guardRejected)
+                return CleanupResult(text: input, skippedReason: "The cleanup response failed the text checks.", outcome: .guardRejected,
+                                     rejectedOutput: candidate)
             }
             return CleanupResult(text: candidate, skippedReason: nil, outcome: .completed)
         } catch is CancellationError { throw CancellationError() }

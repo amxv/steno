@@ -1,0 +1,89 @@
+# Agent guide
+
+steno is a native Swift macOS menu bar dictation app. `Sources/StenoCore` holds the testable logic, `Sources/Steno` the app and its command line, `Tests/StenoCoreTests` the unit suite and the live cleanup corpus. Build with `just build`, test with `swift test`, install with `just install`. See the Development section of `README.md` for setup.
+
+## Triage a reported transcript error
+
+The user reports a wrong transcript. Find the dictation, decide which stage got it wrong, fix that stage, and reinstall.
+
+### 1. Find the capture
+
+Developer capture must be on. Check with `defaults read com.amxv.steno DeveloperSaveDictationAudio` (prints `1`). If it is off, ask the user before turning it on: run `defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true`, then quit and reopen steno. Only dictations made while it is on are captured, and captures are deleted after 12 hours.
+
+The commands run on the installed binary without the GUI:
+
+```sh
+STENO=~/.local/bin/steno.app/Contents/MacOS/steno
+$STENO captures list                 # newest first: id, time, app, length, cleanup and delivery outcome, text
+$STENO captures list --limit 5 --json
+$STENO captures show                 # the latest capture; or pass an id, id prefix or file stem
+$STENO captures show <id> --json     # every field, plus recordPath, audioPath and originalAudioPath
+```
+
+A capture holds the stages in order:
+
+| Field | Stage |
+| --- | --- |
+| `rawTranscript` | what the transcription model (ASR) returned |
+| `dictionaryCorrected` | after the user's dictionary replaced sound-alikes |
+| `cleaned` | what the cleanup model returned (the raw text again if cleanup was skipped) |
+| `delivered` | what was pasted |
+
+It also records the models that ran and answered, the fallback reason, `cleanupOutcome` (`completed`, `guardRejected`, `providerError`, `timeout`, `failed`, `disabled`), `cleanupSkippedReason`, `cleanupRejectedOutput` (the reply the text checks refused), `cleanupError`, `transcriptionError` (a failed transcription is captured with its audio), the dictionary `vocabulary` sent to cleanup, and stage timings. `audioPath` is the trimmed upload the transcription model heard; `originalAudioPath` is the untrimmed recording.
+
+### 2. Decide the layer
+
+Compare the stages for the reported words:
+
+- **Transcription (ASR).** The word is already wrong in `rawTranscript` and listening to `audioPath` shows the user said it clearly. A one-off mishearing of a name or term is best fixed in the dictionary. A systematic problem points at the transcription model, language or silence trimming (`Sources/StenoCore/SilenceTrimmer.swift`, `Sources/StenoCore/Transcriber.swift`). If the error is only in `audioPath` but not `originalAudioPath`, trimming cut speech.
+- **Dictionary.** A name, product or jargon term is misspelled in `rawTranscript` and still wrong in `dictionaryCorrected`: add the term with the transcript's spelling as a sound-alike. If the dictionary made a correct word wrong, remove or narrow the offending sound-alike.
+- **Cleanup.** `dictionaryCorrected` is fine or fixable, but `cleaned` has bad grammar, a wrong word, a dropped or invented point, kept fillers, wrong formatting for the target app, or ignored a vocabulary term. If `cleanupOutcome` is not `completed`, the raw text was delivered: check `cleanupSkippedReason`, `cleanupRejectedOutput` and `cleanupError`.
+
+### 3. Fix it
+
+**Dictionary words.** Edits go to `~/Library/Application Support/steno/dictionary.json` under a lock shared with the app, and the running app reloads them within moments. No restart is needed.
+
+```sh
+$STENO dictionary list [--json]
+$STENO dictionary add "Wispr Flow" --sounds-like "whisper flow" --sounds-like "swispa flow"
+$STENO dictionary remove "Wispr Flow" --sounds-like "swispa flow"   # one sound-alike
+$STENO dictionary remove "Wispr Flow"                                # the whole entry
+```
+
+`add` merges into an existing entry with the same spelling (case-insensitive) and adopts the new capitalization. Sound-alikes replace matching words on every transcript, so avoid common words that would also match correct speech.
+
+**Cleanup.** The prompt is `Sources/StenoCore/CleanupPrompt.swift`; long transcripts are split by `Sources/StenoCore/CleanupRunner.swift`; `Sources/StenoCore/CleanupGuard.swift` rejects replies that look wrong and falls back to the raw text. The cleanup model is chosen for speed, so keep the prompt compact and prefer a general rule plus a short example over a special case. Keep the prompt's examples different from the corpus cases, so the corpus tests the rule.
+
+Verify a change against the real capture before and after editing. These use the current dictionary, prompt and saved cleanup model, and are billable:
+
+```sh
+$STENO captures rerun [<id>] [--json]   # stored cleaned text next to the current result
+echo "raw transcript text" | $STENO cleanup --style plain --app Notes [--json]
+$STENO models                            # transcription models and cleanup model IDs
+$STENO captures rerun <id> --model glm-5.3-flash   # the same capture on another cleanup model
+```
+
+If the saved cleanup model can't fix a class of error that a stronger model in `steno models` does, report that to the user with the latency difference rather than switching their model. `STENO_PROVIDER_KEY` supplies a key without the Keychain, for example `$(ant auth print-credentials --access-token)` for a Claude model.
+
+The installed binary only has the prompt it was built with. To test an uncommitted prompt, run `just build` and use `.build/steno.app/Contents/MacOS/steno` instead.
+
+Then run the live corpus. Committed synthetic cases are in `Tests/StenoCoreTests/LiveCleanupQualityCases.swift` and `LiveCleanupCorpus.swift`; add a synthetic case in the same shape as the reported error, never the user's real words. Real transcripts go in a gitignored JSON file such as `tmp/gg/cleanup-private-cases.json`:
+
+```sh
+STENO_LIVE_CLEANUP=1 STENO_LIVE_CLEANUP_PRINT=1 \
+STENO_LIVE_CLEANUP_KEY=$(security find-generic-password -s com.amxv.steno.provider-key -a deepinfra -w login.keychain-db) \
+STENO_LIVE_CLEANUP_CASES=tmp/gg/cleanup-private-cases.json \
+swift test --filter liveCleanupCorpus
+```
+
+All committed cases must pass. Report the private results before and after. Add `STENO_LIVE_CLEANUP_MODEL=<id from steno models>` (with that provider's key) to measure another model. For latency work on Claude models, `STENO_LIVE_CLEANUP_LATENCY=1 swift test --filter liveCleanupLatency` compares uncached requests with pre-warmed cached ones (measured: no latency difference at the current prompt size, so caching is kept for cost and the app doesn't pre-warm). The cached prefix is `CleanupPrompt.instructions`; keep anything that varies per request in `CleanupPrompt.destination`, or every request misses the cache.
+
+### 4. Reinstall
+
+Run `swift test` and `just build`, then `just install`. It builds, replaces `~/.local/bin/steno.app` and relaunches steno. Confirm with `$STENO --version`.
+
+## Rules
+
+- Never commit the user's transcripts, audio or dictionary. Captures stay on this Mac.
+- When testing commands, set `STENO_DATA_DIR` to a temporary folder so `captures` and `dictionary` read and write there instead of the user's data.
+- Run `bun run check` in `docs/` after changing the docs site.

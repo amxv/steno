@@ -26,6 +26,16 @@ import StenoCore
     #expect(replacer.apply(to: "west lake plus westlake") == "WestLake plus WestLake")
 }
 
+@Test func longTermsAlsoMatchWhenTheTranscriptSplitsThem() {
+    let replacer = DictionaryReplacer(entries: [
+        .init(term: "Papertrail"), .init(term: "KubePilot", soundsLike: ["cube pilot"]), .init(term: "Loki"), .init(term: "C++ Pro")
+    ])
+    #expect(replacer.apply(to: "paper trail and Paper  Trail, papertrail") == "Papertrail and Paper  Trail, Papertrail")
+    #expect(replacer.apply(to: "kube pilot, cube pilot, Kube Pilot") == "KubePilot, KubePilot, KubePilot")
+    // Short terms, terms with spaces or symbols, near misses and longer words stay as they are.
+    #expect(replacer.apply(to: "lo ki, paper trayl, paper trails, mypaper trail") == "lo ki, paper trayl, paper trails, mypaper trail")
+}
+
 @Test func vocabularyIncludesEveryTermUpToCapAndOmitsEmptyBlock() {
     let target = CleanupTarget(name: "Notes", style: .plain)
     #expect(!CleanupPrompt.system(target: target, vocabulary: []).contains("8. Vocabulary"))

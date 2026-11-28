@@ -52,6 +52,24 @@ public struct DictionaryStore: Sendable {
         catch CocoaError.fileReadNoSuchFile { return [] }
     }
 
+    /// Reads the saved entries, applies `transform` and saves the result while holding
+    /// an exclusive lock, so the app and the command line never overwrite each other.
+    /// Returns the entries as saved.
+    @discardableResult
+    public func update(_ transform: (inout [DictionaryEntry]) throws -> Void) throws -> [DictionaryEntry] {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lock = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard lock >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(lock) }
+        while flock(lock, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw CocoaError(.fileWriteUnknown) }
+        }
+        var entries = try load()
+        try transform(&entries)
+        try save(entries)
+        return entries
+    }
+
     public func save(_ entries: [DictionaryEntry]) throws {
         _ = try load() // A document upgraded since launch must also remain untouched.
         let encoder = JSONEncoder()

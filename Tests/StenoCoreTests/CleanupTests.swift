@@ -16,13 +16,14 @@ private func response(_ request: URLRequest, _ status: Int, _ json: String) -> (
 }
 
 @Test func sendsCleanupContractAndProtectsReservedFields() async throws {
-    var config = CleanupSettings()
+    var config = try #require(ModelCatalog.cleanup(id: "nemotron-3.5-lightning")).applied(to: CleanupSettings())
+    let model = config.model
     for key in ["model", "messages", "temperature", "max_tokens", "stream"] { config.extraBody[key] = .string("override") }
     let client = CleanupClient { request in
         #expect(request.url?.path == "/v1/openai/chat/completions")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-only")
         let body = try JSONDecoder().decode([String: JSONValue].self, from: request.httpBody!)
-        #expect(body["model"] == .string(CleanupSettings().model))
+        #expect(body["model"] == .string(model))
         #expect(body["reasoning_effort"] == .string("none"))
         #expect(body["temperature"] == .number(0))
         #expect(body["stream"] == .bool(false))
@@ -71,7 +72,9 @@ private func response(_ request: URLRequest, _ status: Int, _ json: String) -> (
     #expect(FormattingStyle(bundleID: "company.thebrowser.dia") == .plain)
     #expect(FormattingStyle(bundleID: nil) == .plain)
     let config = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"cleanup":{"enabled":false}}"#.utf8)).cleanup
-    #expect(!config.enabled && config.timeoutSeconds == 6 && config.extraBody["reasoning_effort"] == .string("none"))
+    var disabled = CleanupSettings()
+    disabled.enabled = false
+    #expect(config == disabled && ModelCatalog.cleanupChoice(for: config) == ModelCatalog.defaultCleanup)
     let nested = Data(#"{"nested":[null,true,2.75,{"mode":"test"}]}"#.utf8)
     let body = try JSONDecoder().decode([String: JSONValue].self, from: nested)
     #expect(try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(body)) == body)

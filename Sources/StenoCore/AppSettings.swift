@@ -1,17 +1,29 @@
 import Foundation
 
+/// The request format a provider speaks.
+public enum ProviderKind: String, Codable, Sendable {
+    /// `audio/transcriptions` and `chat/completions`.
+    case openAI
+    /// The Anthropic Messages API, `messages`. Cleanup only.
+    case anthropic
+}
+
 public struct Provider: Codable, Identifiable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var baseURL: URL
+    public var kind: ProviderKind
 
     public static let deepInfra = Provider(id: "deepinfra", name: "DeepInfra",
                                            baseURL: URL(string: "https://api.deepinfra.com/v1/openai")!)
+    public static let anthropic = Provider(id: "anthropic", name: "Anthropic",
+                                           baseURL: URL(string: "https://api.anthropic.com/v1")!, kind: .anthropic)
 
-    public init(id: String, name: String, baseURL: URL) {
+    public init(id: String, name: String, baseURL: URL, kind: ProviderKind = .openAI) {
         self.id = id
         self.name = name
         self.baseURL = baseURL
+        self.kind = kind
     }
 
     public init(from decoder: Decoder) throws {
@@ -19,6 +31,7 @@ public struct Provider: Codable, Identifiable, Sendable, Equatable {
         id = try fields.decodeIfPresent(String.self, forKey: .id) ?? Self.deepInfra.id
         name = try fields.decodeIfPresent(String.self, forKey: .name) ?? Self.deepInfra.name
         baseURL = try fields.decodeIfPresent(URL.self, forKey: .baseURL) ?? Self.deepInfra.baseURL
+        kind = try fields.decodeIfPresent(ProviderKind.self, forKey: .kind) ?? .openAI
     }
 }
 
@@ -39,12 +52,18 @@ public struct TranscriptionModel: Codable, Sendable, Equatable {
 }
 
 public struct TranscriptionSettings: Codable, Sendable, Equatable {
-    private enum CodingKeys: String, CodingKey { case providerID, model, language, fallback, hedgeDelaySeconds }
-    public static let knownModels = ["Qwen/Qwen3-ASR-1.7B", "Qwen/Qwen3-ASR-0.6B", "openai/whisper-large-v3-turbo"]
+    private enum CodingKeys: String, CodingKey { case providerID, model, language, fallback, hedgeDelaySeconds, defaultsRevision }
+    public static let defaultModel = "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B"
+    public static var knownModels: [String] { ModelCatalog.transcription.map(\.model) }
+    /// Bumped when the default model changes. Files from before revision 2 still
+    /// hold `Qwen/Qwen3-ASR-1.7B` from the original default, which moves to
+    /// `defaultModel` once. Any other model, or a later save, is kept.
+    static let currentDefaultsRevision = 2
+    static let retiredDefaultModel = "Qwen/Qwen3-ASR-1.7B"
     public var providerID = Provider.deepInfra.id
-    public var model = knownModels[0]
+    public var model = defaultModel
     public var language = "en"
-    public static let defaultFallback = TranscriptionModel(providerID: Provider.deepInfra.id, model: knownModels[2])
+    public static let defaultFallback = TranscriptionModel(providerID: Provider.deepInfra.id, model: "openai/whisper-large-v3-turbo")
     public var fallback: TranscriptionModel? = defaultFallback
     public var hedgeDelaySeconds = 3.0
     public var primary: TranscriptionModel { .init(providerID: providerID, model: model) }
@@ -57,6 +76,8 @@ public struct TranscriptionSettings: Codable, Sendable, Equatable {
         language = try fields.decodeIfPresent(String.self, forKey: .language) ?? language
         if fields.contains(.fallback) { fallback = try fields.decodeIfPresent(TranscriptionModel.self, forKey: .fallback) }
         hedgeDelaySeconds = try fields.decodeIfPresent(Double.self, forKey: .hedgeDelaySeconds) ?? hedgeDelaySeconds
+        let revision = try fields.decodeIfPresent(Int.self, forKey: .defaultsRevision) ?? 1
+        if revision < 2, providerID == Provider.deepInfra.id, model == Self.retiredDefaultModel { model = Self.defaultModel }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -66,6 +87,7 @@ public struct TranscriptionSettings: Codable, Sendable, Equatable {
         try fields.encode(language, forKey: .language)
         try fields.encode(fallback, forKey: .fallback)
         try fields.encode(hedgeDelaySeconds, forKey: .hedgeDelaySeconds)
+        try fields.encode(Self.currentDefaultsRevision, forKey: .defaultsRevision)
     }
 }
 
@@ -83,7 +105,7 @@ public enum SettingsError: LocalizedError {
 public struct AppSettings: Codable, Sendable, Equatable {
     public static let currentSchema = 1
     public private(set) var schemaVersion = currentSchema
-    public var providers = [Provider.deepInfra]
+    public var providers = [Provider.deepInfra, Provider.anthropic]
     public var transcription = TranscriptionSettings()
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
@@ -99,6 +121,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
         cleanup = try fields.decodeIfPresent(CleanupSettings.self, forKey: .cleanup) ?? cleanup
         hotkey = try fields.decodeIfPresent(HotkeyBinding.self, forKey: .hotkey) ?? hotkey
         launchAtLogin = try fields.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
+        // A cleanup model from the catalog brings its provider, for example Anthropic
+        // after the default moved to Claude in a file that lists only DeepInfra.
+        if !providers.contains(where: { $0.id == cleanup.providerID }),
+           let known = [Provider.deepInfra, Provider.anthropic].first(where: { $0.id == cleanup.providerID }) {
+            providers.append(known)
+        }
     }
 
     public func provider(id: String) throws -> Provider {

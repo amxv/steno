@@ -151,13 +151,16 @@ do {
         if model.settings.cleanup.enabled && !corrected.isEmpty {
             let target = CleanupTarget(name: "the target app", style: style)
             let clean = try await model.clean(corrected, target: target)
+            print("Cleanup model: \(clean.config.providerID) / \(clean.config.model)")
             if let reason = clean.result.skippedReason { print("Cleanup skipped: \(reason)") }
             print("Cleaned: \(clean.result.text)\nCleanup time: \(String(format: "%.2f s", clean.seconds))")
         } else {
             print("Cleaned: \(corrected)\nCleanup time: 0.00 s (skipped)")
         }
-    } else {
-        fail("Unknown command or invalid argument count")
+    } else if args == ["--help"] || args == ["help"] {
+        print(AgentCommands.usage)
+    } else if try await !AgentCommands.run(args) {
+        fail("Unknown command or invalid argument count\n\(AgentCommands.usage)")
     }
 } catch {
     fail(error.localizedDescription)

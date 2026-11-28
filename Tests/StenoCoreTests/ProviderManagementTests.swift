@@ -26,7 +26,7 @@ private actor MemorySecrets: SecretStore {
     try settings.saveProvider(id: id, name: "Local", baseURL: "http://localhost:9000/v1")
     try store.save(settings)
     try await secrets.setKey("test-credential", for: id)
-    #expect(try store.load().providers.count == 2)
+    #expect(try store.load().providers.count == AppSettings().providers.count + 1)
     #expect(try store.load().provider(id: id).baseURL.absoluteString == "http://localhost:9000/v1")
     #expect(try !String(contentsOf: store.file, encoding: .utf8).contains("test-credential"))
     let deleted = try await store.deleteProvider(id: id, settings: settings, secrets: secrets)
@@ -40,6 +40,7 @@ private actor MemorySecrets: SecretStore {
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = SettingsStore(file: dir.appending(path: "settings.json"))
     var settings = try store.load()
+    settings.cleanup = ModelCatalog.keylessCleanup.applied(to: settings.cleanup)
     settings.cleanup.enabled = false
     let secrets = MemorySecrets()
     try await secrets.setKey("keep", for: "deepinfra")
@@ -47,7 +48,7 @@ private actor MemorySecrets: SecretStore {
         try await store.deleteProvider(id: "deepinfra", settings: settings, secrets: secrets)
     }
     #expect(await secrets.key(for: "deepinfra") == "keep")
-    #expect(try store.load().providers == [.deepInfra])
+    #expect(try store.load().providers == AppSettings().providers)
 }
 
 @Test func deletionFailureLeavesKeyAndProviderRecoverable() async throws {

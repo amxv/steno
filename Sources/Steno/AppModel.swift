@@ -10,6 +10,8 @@ final class AppModel: ObservableObject {
     let dictionaryStore: DictionaryStore
     @Published private(set) var entries: [DictionaryEntry]
     private var replacer: DictionaryReplacer
+    /// Set by the app, not the command line, so only dictations count toward usage.
+    var usage: UsageRecorder?
     private var providerChange: Task<Void, any Error>?
     private var providerRevision = 0
 
@@ -23,13 +25,26 @@ final class AppModel: ObservableObject {
         replacer = DictionaryReplacer(entries: saved)
     }
 
+    /// Applies `update` to the saved dictionary under its lock, so an edit made
+    /// from the command line since the last reload is never lost.
     func updateDictionary(_ update: (inout [DictionaryEntry]) -> Void) throws {
-        var next = entries
-        update(&next)
-        try dictionaryStore.save(next)
+        adopt(try dictionaryStore.update(update))
+    }
+
+    /// Picks up a dictionary saved by another process, such as `steno dictionary add`.
+    func reloadDictionary() {
+        guard let saved = try? dictionaryStore.load() else { return }
+        adopt(saved)
+    }
+
+    private func adopt(_ next: [DictionaryEntry]) {
+        guard next != entries else { return }
         entries = next
         replacer = DictionaryReplacer(entries: next)
     }
+
+    /// The dictionary terms cleanup receives, in dictionary order.
+    var vocabulary: [String] { entries.map(\.term).filter { !$0.isEmpty } }
 
     func correct(_ transcript: String) -> String { replacer.apply(to: transcript) }
 
@@ -41,10 +56,10 @@ final class AppModel: ObservableObject {
         settings = next
     }
 
-    func saveProvider(id: String, name: String, baseURL: String, key: String?) async throws {
+    func saveProvider(id: String, name: String, baseURL: String, kind: ProviderKind = .openAI, key: String?) async throws {
         try await changeProvider {
             var next = self.settings
-            try next.saveProvider(id: id, name: name, baseURL: baseURL)
+            try next.saveProvider(id: id, name: name, baseURL: baseURL, kind: kind)
             let oldURL = self.settings.providers.first { $0.id == id }?.baseURL
             let newURL = try next.provider(id: id).baseURL
             var previousKey: String?
@@ -85,13 +100,20 @@ final class AppModel: ObservableObject {
         try await task.value
     }
 
-    func connection(for id: String) async throws -> ProviderConnection {
+    /// `fallback` stands in when Settings has no provider with this ID, for a catalog
+    /// model tried from the command line before its provider was added.
+    func connection(for id: String, fallback: Provider? = nil) async throws -> ProviderConnection {
         // A recording snapshots its models. Resolve their URLs and credentials for
         // each request, including a fallback launched after a Settings change.
         while true {
             if let providerChange { _ = await providerChange.result; continue }
             let revision = providerRevision
-            let provider = try settings.provider(id: id)
+            let provider: Provider
+            if let fallback, fallback.id == id, !settings.providers.contains(where: { $0.id == id }) {
+                provider = fallback
+            } else {
+                provider = try settings.provider(id: id)
+            }
             let key = try await secrets.key(for: id)
             guard revision == providerRevision else { continue }
             guard let key else { throw ProviderError.unauthorized("Enter an API key for \(provider.name) in Settings.") }
@@ -102,19 +124,49 @@ final class AppModel: ObservableObject {
     }
 
     var transcriptionPipeline: TranscriptionPipeline {
-        TranscriptionPipeline(settings: settings, connection: connection)
+        TranscriptionPipeline(settings: settings, usage: usage) { try await self.connection(for: $0) }
     }
 
-    func clean(_ text: String, target: CleanupTarget) async throws -> (result: CleanupResult, seconds: Double) {
+    /// Logs a cleanup reply's usage, when the app records usage.
+    func usageHandler(model: String, provider: Provider) -> (@Sendable (CleanupUsage) -> Void)? {
+        guard let usage else { return nil }
+        return { reply in Task { @MainActor in usage.recordCleanup(reply, model: model, provider: provider) } }
+    }
+
+    /// A provider's `GET /models` reply, which DeepInfra uses to publish prices.
+    func models(providerID: String) async throws -> Data {
+        let endpoint = try await connection(for: providerID)
+        return try await endpoint.session.data(for: CleanupClient.modelsRequest(provider: endpoint.provider, apiKey: endpoint.key)).0
+    }
+
+    /// True when `config` runs on Anthropic and no Anthropic key is saved.
+    func needsAnthropicKey(_ config: CleanupSettings) async -> Bool {
+        let anthropic = settings.providers.first { $0.id == config.providerID }?.kind == .anthropic
+            || ModelCatalog.cleanupChoice(for: config)?.provider.kind == .anthropic
+        guard anthropic else { return false }
+        return ((try? await secrets.key(for: config.providerID)) ?? nil) == nil
+    }
+
+    /// Cleans with the saved cleanup model, or with `choice` for this call only.
+    /// Without an Anthropic key, a Claude model is replaced by
+    /// `ModelCatalog.keylessCleanup` on DeepInfra. `config` is what actually ran.
+    func clean(_ text: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice? = nil) async throws
+        -> (result: CleanupResult, seconds: Double, config: CleanupSettings) {
         let start = ContinuousClock.now
-        let config = settings.cleanup
-        let vocabulary = entries.map(\.term).filter { !$0.isEmpty }
+        var config = choice?.applied(to: settings.cleanup) ?? settings.cleanup
+        var fallback = choice?.provider
+        if await needsAnthropicKey(config) {
+            let keyless = ModelCatalog.keylessCleanup
+            config = keyless.applied(to: config)
+            fallback = keyless.provider
+        }
+        let vocabulary = self.vocabulary
         let result = try await CleanupRunner.run(text) { @MainActor chunk in
-            let endpoint = try await self.connection(for: config.providerID)
-            return try await CleanupClient(session: endpoint.session).complete(chunk, target: target, vocabulary: vocabulary,
+            let endpoint = try await self.connection(for: config.providerID, fallback: fallback)
+            return try await CleanupClient(session: endpoint.session, onUsage: self.usageHandler(model: config.model, provider: endpoint.provider)).complete(chunk, target: target, vocabulary: vocabulary,
                 provider: endpoint.provider, apiKey: endpoint.key, settings: config)
         }
         let elapsed = start.duration(to: .now).components
-        return (result, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+        return (result, Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18, config)
     }
 }

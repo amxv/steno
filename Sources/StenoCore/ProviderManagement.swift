@@ -36,10 +36,13 @@ extension Provider {
 }
 
 extension AppSettings {
-    public mutating func saveProvider(id: String, name: String, baseURL: String) throws {
+    /// Adds or updates a provider. An existing provider keeps its kind; a new one is
+    /// `kind`, OpenAI-compatible by default.
+    public mutating func saveProvider(id: String, name: String, baseURL: String, kind: ProviderKind = .openAI) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ProviderSettingsError.emptyName }
-        let provider = Provider(id: id, name: trimmed, baseURL: try Provider.validatedBaseURL(baseURL))
+        let kind = providers.first { $0.id == id }?.kind ?? kind
+        let provider = Provider(id: id, name: trimmed, baseURL: try Provider.validatedBaseURL(baseURL), kind: kind)
         if let index = providers.firstIndex(where: { $0.id == id }) {
             providers[index] = provider
         } else {

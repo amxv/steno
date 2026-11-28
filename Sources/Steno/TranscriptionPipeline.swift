@@ -20,6 +20,7 @@ extension Duration {
 
 struct TranscriptionPipeline {
     let settings: AppSettings
+    let usage: UsageRecorder?
     let connection: @MainActor @Sendable (String) async throws -> ProviderConnection
 
     static func testClip() throws -> URL {
@@ -29,33 +30,40 @@ struct TranscriptionPipeline {
         return url
     }
 
-    nonisolated func request(_ model: TranscriptionModel, audio: Data) async throws -> String {
+    /// Sends `audio`, `seconds` long, and logs the billed seconds once the model answers.
+    nonisolated func request(_ model: TranscriptionModel, audio: Data, seconds: Double) async throws -> String {
         let endpoint = try await connection(model.providerID)
         try Task.checkCancellation()
-        return try await TranscriptionClient(session: endpoint.session).transcribe(audio: audio, provider: endpoint.provider,
+        let text = try await TranscriptionClient(session: endpoint.session).transcribe(audio: audio, provider: endpoint.provider,
             apiKey: endpoint.key, model: model.model, language: settings.transcription.language)
+        if let usage {
+            let provider = endpoint.provider
+            await MainActor.run { usage.recordSpeech(model: model, provider: provider, seconds: seconds) }
+        }
+        return text
     }
 
     func transcribe(file: URL, probe: ProbeOutcome) async throws -> TimedTranscript {
         let start = ContinuousClock.now
         let audio = try Data(contentsOf: file, options: .mappedIfSafe)
-        let transcriber = Transcriber(request: request)
+        let seconds = UsageRecorder.seconds(of: file)
+        let transcriber = Transcriber { model, data in try await request(model, audio: data, seconds: seconds) }
         let reply = try await transcriber.transcribe(audio, settings: settings.transcription, probe: probe)
         return TimedTranscript(reply: reply, seconds: start.duration(to: .now).secondsValue)
     }
 
     func probe() async throws {
-        let audio = try Data(contentsOf: Self.testClip())
-        _ = try await request(settings.transcription.primary, audio: audio)
+        let clip = try Self.testClip()
+        _ = try await request(settings.transcription.primary, audio: try Data(contentsOf: clip), seconds: UsageRecorder.seconds(of: clip))
     }
 
+    /// Opens the cleanup connection while the user speaks, with a free request.
     func warmCleanup() async {
-        let id = settings.cleanup.providerID
-        guard settings.cleanup.enabled, id != settings.transcription.providerID,
-              let endpoint = try? await connection(id) else { return }
+        let config = settings.cleanup
+        guard config.enabled, config.providerID != settings.transcription.providerID,
+              let endpoint = try? await connection(config.providerID) else { return }
         guard !Task.isCancelled else { return }
-        var request = URLRequest(url: endpoint.provider.baseURL.appending(path: "models"))
-        request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
+        let request = CleanupClient.modelsRequest(provider: endpoint.provider, apiKey: endpoint.key)
         _ = try? await endpoint.session.data(for: request)
     }
 }

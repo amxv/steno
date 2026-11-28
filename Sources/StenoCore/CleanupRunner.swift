@@ -32,7 +32,16 @@ public enum CleanupRunner {
         // Deliver the original text when nothing was cleaned, as for a single request.
         let cleaned = results.contains { $0.outcome == .completed }
         return CleanupResult(text: cleaned ? results.map(\.text).joined(separator: " ") : text,
-                             skippedReason: failure.skippedReason, outcome: failure.outcome)
+                             skippedReason: failure.skippedReason, outcome: failure.outcome,
+                             rejectedOutput: rejected(results))
+    }
+
+    /// Every rejected chunk reply, labeled by chunk, or nil when the guard rejected none.
+    static func rejected(_ results: [CleanupResult]) -> String? {
+        let parts = results.enumerated().compactMap { index, result in
+            result.rejectedOutput.map { "[chunk \(index + 1) of \(results.count)] \($0)" }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     /// Splits at sentence ends into chunks of about `chunkWords` words. A short

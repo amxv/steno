@@ -17,7 +17,8 @@ The installer verifies the latest GitHub release, installs `~/.local/bin/steno.a
 1. Open **Permissions…** from the menu bar and grant Microphone and Accessibility access.
 2. Sign in to DeepInfra, create an API key and copy it when shown. [DeepInfra API keys](https://deepinfra.com/dash/keys)
 3. Open **Settings → Providers**, click **Edit…** next to DeepInfra, paste the key and click **Save**. Click **Test** in **Settings → Transcription** to transcribe the bundled sample. steno stores the key in your login Keychain.
-4. Focus a text field, tap and release **fn**, speak, then tap **fn** again. Your configured provider transcribes the recording.
+4. Cleanup runs on Claude by default. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys), then in **Settings → Providers** click **Edit…** next to Anthropic, paste it and click **Save**. Until you do, cleanup uses GLM 5.3 Flash on DeepInfra with your DeepInfra key.
+5. Focus a text field, tap and release **fn**, speak, then tap **fn** again. Your configured provider transcribes the recording.
 
 ## Development
 
@@ -27,13 +28,13 @@ To package a release on Apple silicon, use the same signing keychain as the prec
 
 ### Cleanup corpus
 
-The live cleanup corpus in `Tests/StenoCoreTests` sends each sample to the cleanup model in your saved settings and checks the result. It is opt-in and billable:
+The live cleanup corpus in `Tests/StenoCoreTests` sends each sample to the cleanup model in your saved settings and checks the result. To try another model without changing Settings, set `STENO_LIVE_CLEANUP_MODEL` to an ID from `steno models`, which brings that model's provider and request settings, and pass that provider's key. Cleanup should turn speech into polished, grammatical English that says what the speaker meant, so the committed cases include wrong prepositions, wrong word forms, broken sentences and misspoken words alongside fillers, pauses, vocabulary and spoken code. The corpus is opt-in and billable:
 
 ```sh
 STENO_LIVE_CLEANUP=1 STENO_LIVE_CLEANUP_KEY=<cleanup provider key> swift test --filter liveCleanupCorpus
 ```
 
-Add `STENO_LIVE_CLEANUP_PRINT=1` to print every output. Keep real dictations out of the repository. To test them too, put them in a JSON array outside version control, such as `tmp/cleanup-cases.json`, and set `STENO_LIVE_CLEANUP_CASES` to its path. Each case needs `name` and `raw`. Optional fields are `style`, `vocabulary`, `contains`, `excludes`, `exactExcludes` (case-sensitive), `capitalized`, `question`, `minWords` and `maxWords`.
+Add `STENO_LIVE_CLEANUP_PRINT=1` to print every output. For a Claude model, `STENO_LIVE_CLEANUP_NO_CACHE=1` turns off prompt caching, and `STENO_LIVE_CLEANUP_LATENCY=1 swift test --filter liveCleanupLatency` times uncached requests against a pre-warm followed by a cached request. With the current prompt, caching lowers cost but not latency, so the app doesn't pre-warm. Keep real dictations out of the repository. To test them too, put them in a JSON array outside version control, such as `tmp/cleanup-cases.json`, and set `STENO_LIVE_CLEANUP_CASES` to its path. Each case needs `name` and `raw`. Optional fields are `style`, `vocabulary`, `contains`, `excludes`, `exactExcludes` (case-sensitive), `capitalized`, `question`, `minWords` and `maxWords`.
 
 ### Developer audio capture
 
@@ -43,18 +44,36 @@ For accuracy, cleanup and latency work, steno can keep every dictation's audio w
 defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true
 ```
 
-Each dictation that transcribes successfully lands in `~/Library/Application Support/steno/developer-recordings/` under a `<date>-<time>-<id>` stem:
+Each dictation that reaches transcription lands in `~/Library/Application Support/steno/developer-recordings/` under a `<date>-<time>-<id>` stem, including one whose transcription or cleanup failed:
 
 - `.m4a` is the upload the transcription model received, with long pauses shortened.
 - `-original.m4a` is the untrimmed recording, written only while capture is on.
-- `.json` records the app version, target app and formatting style, recording and trimmed seconds, upload size, configured and answering transcription models with any fallback reason, raw transcript, dictionary-corrected text, cleanup model and outcome, cleaned and delivered text, and the stage timings.
+- `.json` records the app version, target app and formatting style, recording and trimmed seconds, upload size, configured and answering transcription models with any fallback reason or transcription error, raw transcript, dictionary-corrected text and the vocabulary sent to cleanup, cleanup model and outcome with any skip reason, rejected reply or error, cleaned and delivered text, and the stage timings.
 
-Nothing in this folder is uploaded. Turning capture off stops new files but keeps existing ones. To turn it off and clear the archive:
+Nothing in this folder is uploaded. steno deletes each capture, audio and record together, 12 hours after it was made, whether or not capture is still on. To turn it off and clear the archive now:
 
 ```sh
 defaults delete com.amxv.steno DeveloperSaveDictationAudio
 rm -rf ~/Library/Application\ Support/steno/developer-recordings
 ```
+
+### Command line for agents
+
+The steno binary has non-interactive commands for finding captures, re-running cleanup and editing the dictionary. [`AGENTS.md`](AGENTS.md) explains how an agent uses them to triage a reported transcript error.
+
+```sh
+STENO=~/.local/bin/steno.app/Contents/MacOS/steno
+$STENO captures list [--limit <n>] [--json]
+$STENO captures show [latest|<id>] [--json]
+$STENO captures rerun [latest|<id>] [--model <id>] [--json]
+$STENO cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--json] < transcript.txt
+$STENO models [--json]
+$STENO dictionary list [--json]
+$STENO dictionary add <term> [--sounds-like <phrase>]... [--json]
+$STENO dictionary remove <term> [--sounds-like <phrase>]...
+```
+
+`captures show` prints the raw, dictionary-corrected, cleaned and delivered text with the audio paths. `captures rerun` and `cleanup` run the current dictionary, cleanup prompt and saved cleanup model, or the model from `--model` (IDs from `steno models`), and need that provider's key in the Keychain or in `STENO_PROVIDER_KEY`. Dictionary edits take a lock shared with the app, and a running steno reloads them automatically. Set `STENO_DATA_DIR` to run the commands against another folder instead of `~/Library/Application Support/steno`.
 
 ## License
 

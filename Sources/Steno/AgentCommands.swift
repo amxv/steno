@@ -1,0 +1,240 @@
+import Foundation
+import StenoCore
+
+/// Non-interactive commands for agents and scripts. They read and write the same
+/// files as the app. Set `STENO_DATA_DIR` to point them at another folder, for
+/// example a test fixture, instead of `~/Library/Application Support/steno`.
+enum AgentCommands {
+    nonisolated static let usage = """
+    Usage:
+      steno captures list [--limit <n>] [--json]
+      steno captures show [latest|<id>] [--json]
+      steno captures rerun [latest|<id>] [--model <id>] [--json]
+      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--json] < transcript.txt
+      steno models [--json]
+      steno dictionary list [--json]
+      steno dictionary add <term> [--sounds-like <phrase>]... [--json]
+      steno dictionary remove <term> [--sounds-like <phrase>]...
+    """
+
+    static var dataDirectory: URL {
+        if let path = ProcessInfo.processInfo.environment["STENO_DATA_DIR"], !path.isEmpty {
+            return URL(filePath: path, directoryHint: .isDirectory)
+        }
+        return URL.applicationSupportDirectory.appending(path: "steno", directoryHint: .isDirectory)
+    }
+
+    static var archive: DeveloperCapture {
+        DeveloperCapture(directory: dataDirectory.appending(path: "developer-recordings", directoryHint: .isDirectory))
+    }
+
+    static var dictionary: DictionaryStore { DictionaryStore(file: dataDirectory.appending(path: "dictionary.json")) }
+
+    /// Runs `args` when it names an agent command. Returns false for any other command.
+    static func run(_ args: [String]) async throws -> Bool {
+        guard let group = args.first, ["captures", "cleanup", "dictionary", "models"].contains(group) else { return false }
+        let options = try Options(Array(args.dropFirst()))
+        switch (group, options.positional.first) {
+        case ("captures", "list"):
+            try options.expect(positional: 1, flags: ["--limit", "--json"])
+            let limit = try options.value("--limit").map { value -> Int in
+                guard let n = Int(value), n > 0 else { throw Failure.usage }
+                return n
+            } ?? 20
+            try archive.prune()
+            let captures = Array(try archive.list().prefix(limit))
+            if options.json { try printJSON(captures.map(CaptureJSON.init)) }
+            else if captures.isEmpty { print("No developer captures in \(archive.directory.path)") }
+            else { captures.forEach { print(summary($0)) } }
+        case ("captures", "show"):
+            try options.expect(positional: 2, flags: ["--json"])
+            try archive.prune()
+            let capture = try archive.find(options.positional.dropFirst().first ?? "latest")
+            if options.json { try printJSON(CaptureJSON(capture)) } else { print(details(capture)) }
+        case ("captures", "rerun"):
+            try options.expect(positional: 2, flags: ["--model", "--json"])
+            let capture = try archive.find(options.positional.dropFirst().first ?? "latest")
+            let record = capture.record
+            guard !record.rawTranscript.isEmpty else { throw Failure.noTranscript(record.id) }
+            let target = CleanupTarget(name: record.targetApp, style: record.formattingStyle)
+            let rerun = try await clean(record.rawTranscript, target: target, choice: try choice(options))
+            if options.json {
+                try printJSON(RerunJSON(id: record.id, rawTranscript: record.rawTranscript, previous: .init(record), current: rerun))
+            } else {
+                print(describe(rerun, raw: record.rawTranscript, stored: record))
+            }
+        case ("cleanup", nil):
+            try options.expect(positional: 0, flags: ["--style", "--app", "--model", "--json"])
+            let style = try options.value("--style").map { value -> FormattingStyle in
+                guard let style = FormattingStyle(rawValue: value) else { throw Failure.usage }
+                return style
+            } ?? .plain
+            guard let text = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { throw Failure.emptyInput }
+            let rerun = try await clean(text, target: CleanupTarget(name: try options.value("--app") ?? "Notes", style: style),
+                                        choice: try choice(options))
+            if options.json { try printJSON(rerun) } else { print(describe(rerun, raw: text, stored: nil)) }
+        case ("models", nil):
+            try options.expect(positional: 0, flags: ["--json"])
+            let saved = try SettingsStore(file: dataDirectory.appending(path: "settings.json")).load()
+            let current = ModelCatalog.cleanupChoice(for: saved.cleanup)?.id
+            if options.json {
+                try printJSON(ModelsJSON(saved: saved, currentCleanup: current))
+            } else {
+                print("Transcription models (DeepInfra), saved: \(saved.transcription.model)")
+                ModelCatalog.transcription.forEach { print("  \($0.model)  \($0.name)") }
+                print("Cleanup models, for --model; saved: \(current ?? "custom \(saved.cleanup.model)")")
+                ModelCatalog.cleanup.forEach { print("  \($0.id)  \($0.name) (\($0.provider.name) \($0.model))") }
+            }
+        case ("dictionary", "list"):
+            try options.expect(positional: 1, flags: ["--json"])
+            let entries = try dictionary.load()
+            if options.json { try printJSON(entries.map(EntryJSON.init)) }
+            else if entries.isEmpty { print("The dictionary is empty.") }
+            else { entries.forEach { print(line($0)) } }
+        case ("dictionary", "add"):
+            try options.expect(positional: 2, flags: ["--sounds-like", "--json"])
+            guard let term = options.positional.dropFirst().first else { throw Failure.usage }
+            var added: DictionaryEntry?
+            try dictionary.update { added = try DictionaryEdit.add(term: term, soundsLike: options.values("--sounds-like"), to: &$0) }
+            guard let added else { return true }
+            if options.json { try printJSON(EntryJSON(added)) } else { print("Saved \(line(added))") }
+        case ("dictionary", "remove"):
+            try options.expect(positional: 2, flags: ["--sounds-like"])
+            guard let term = options.positional.dropFirst().first else { throw Failure.usage }
+            let aliases = options.values("--sounds-like")
+            var removed: DictionaryEntry?
+            try dictionary.update { removed = try DictionaryEdit.remove(term: term, soundsLike: aliases, from: &$0) }
+            guard let removed else { return true }
+            print(aliases.isEmpty ? "Removed \(removed.term)" : "Removed \(aliases.joined(separator: ", ")) from \(removed.term)")
+        default: throw Failure.usage
+        }
+        return true
+    }
+
+    private static func choice(_ options: Options) throws -> ModelCatalog.CleanupChoice? {
+        guard let id = try options.value("--model") else { return nil }
+        guard let choice = ModelCatalog.cleanup(id: id) else { throw Failure.unknownModel(id) }
+        return choice
+    }
+
+    /// The current dictionary and cleanup prompt on `raw`, as a dictation would run them now,
+    /// with the saved cleanup model or `choice`. `STENO_PROVIDER_KEY` replaces the Keychain key.
+    private static func clean(_ raw: String, target: CleanupTarget,
+                              choice: ModelCatalog.CleanupChoice?) async throws -> RerunJSON.Current {
+        let store = SettingsStore(file: dataDirectory.appending(path: "settings.json"))
+        let override = ProcessInfo.processInfo.environment["STENO_PROVIDER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+        let model = try override.map { try AppModel(store: store, secrets: FixedSecretStore(key: $0)) } ?? AppModel(store: store)
+        let corrected = model.correct(raw)
+        let reply = try await model.clean(corrected, target: target, choice: choice)
+        let config = reply.config
+        return .init(dictionaryCorrected: corrected, cleaned: reply.result.text, outcome: reply.result.outcome.rawValue,
+                     skippedReason: reply.result.skippedReason, rejectedOutput: reply.result.rejectedOutput,
+                     cleanupSeconds: reply.seconds, cleanupModel: config.model,
+                     cleanupProviderID: config.providerID, vocabulary: model.vocabulary,
+                     targetApp: target.name, formattingStyle: target.style)
+    }
+
+    private static func describe(_ rerun: RerunJSON.Current, raw: String, stored: DeveloperCapture.Record?) -> String {
+        var lines = ["raw: \(raw)", ""]
+        if let stored {
+            lines += ["stored cleaned (\(stored.cleanupModel), \(stored.cleanupOutcome)): \(stored.cleaned ?? "none")", ""]
+        }
+        if rerun.dictionaryCorrected != raw { lines += ["dictionary-corrected now: \(rerun.dictionaryCorrected)", ""] }
+        lines.append("cleaned now (\(rerun.cleanupModel), \(rerun.outcome)" + String(format: ", %.2f s): ", rerun.cleanupSeconds) + rerun.cleaned)
+        if let reason = rerun.skippedReason { lines.append("skipped: \(reason)") }
+        if let rejected = rerun.rejectedOutput { lines.append("rejected cleanup reply: \(rejected)") }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func summary(_ capture: DeveloperCapture.Stored) -> String {
+        let r = capture.record
+        let text = (r.delivered ?? r.cleaned ?? r.rawTranscript).replacing(/\s+/, with: " ")
+        let status = r.transcriptionError != nil ? "transcription=failed" : "cleanup=\(r.cleanupOutcome) delivery=\(r.delivery)"
+        return "\(r.id)  \(local(r.createdAt))  \(r.targetApp)  \(String(format: "%.1fs", r.recordingSeconds))  \(status)  \(text.prefix(70))"
+    }
+
+    private static func details(_ capture: DeveloperCapture.Stored) -> String {
+        let r = capture.record
+        var lines = [
+            "id: \(r.id)", "created: \(local(r.createdAt))  app version: \(r.appVersion)",
+            "target: \(r.targetApp) (\(r.formattingStyle.rawValue))",
+            "audio: \(capture.audio.path)", "original audio: \(capture.originalAudio?.path ?? "none")",
+            "record: \(capture.recordFile.path)",
+            String(format: "recording: %.2f s, trimmed %.2f s, upload %d bytes", r.recordingSeconds, r.silenceTrimmedSeconds, r.uploadBytes),
+            "transcription: \(r.transcriptionPrimary.model), answered by \(r.transcriptionAnsweredBy?.model ?? "none")"
+                + String(format: " in %.2f s", r.transcriptionSeconds)
+                + (r.transcriptionFallbackReason.map { ", fallback: \($0)" } ?? ""),
+            "cleanup: \(r.cleanupEnabled ? r.cleanupModel : "disabled"), \(r.cleanupOutcome)" + String(format: " in %.2f s", r.cleanupSeconds)
+                + (r.cleanupSkippedReason.map { ", skipped: \($0)" } ?? ""),
+            "delivery: \(r.delivery)", "vocabulary: \(r.vocabulary.map { $0.joined(separator: ", ") } ?? "\(r.vocabularyTerms) terms")"
+        ]
+        if let error = r.transcriptionError { lines.append("transcription error: \(error)") }
+        if let error = r.cleanupError { lines.append("cleanup error: \(error)") }
+        lines += ["", "raw: \(r.rawTranscript)", "", "dictionary-corrected: \(r.dictionaryCorrected)", "",
+                  "cleaned: \(r.cleaned ?? "none")", "", "delivered: \(r.delivered ?? "none")"]
+        if let rejected = r.cleanupRejectedOutput { lines += ["", "rejected cleanup reply: \(rejected)"] }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func line(_ entry: DictionaryEntry) -> String {
+        entry.term + (entry.soundsLike.isEmpty ? "" : "  (sounds like: \(entry.soundsLike.joined(separator: ", ")))")
+    }
+
+    private static func local(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return format.string(from: date)
+    }
+
+    private static func printJSON(_ value: some Encodable) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        print(String(decoding: try encoder.encode(value), as: UTF8.self))
+    }
+
+    enum Failure: LocalizedError {
+        case usage, emptyInput, noTranscript(String), unknownModel(String)
+        var errorDescription: String? {
+            switch self {
+            case .usage: AgentCommands.usage
+            case .emptyInput: "Expected a transcript on stdin."
+            case .noTranscript(let id): "Capture \(id) has no transcript to clean."
+            case .unknownModel(let id): "No cleanup model \(id). Run `steno models` for the IDs."
+            }
+        }
+    }
+
+    /// Positional arguments, repeatable `--name value` options and the `--json` switch.
+    private struct Options {
+        var positional: [String] = []
+        var pairs: [(String, String)] = []
+        var json = false
+
+        init(_ args: [String]) throws {
+            var rest = args[...]
+            while let arg = rest.popFirst() {
+                if arg == "--json" { json = true }
+                else if arg.hasPrefix("--") {
+                    guard let value = rest.popFirst() else { throw Failure.usage }
+                    pairs.append((arg, value))
+                } else { positional.append(arg) }
+            }
+        }
+
+        func expect(positional limit: Int, flags: Set<String>) throws {
+            guard positional.count <= limit, pairs.allSatisfy({ flags.contains($0.0) }),
+                  !json || flags.contains("--json") else { throw Failure.usage }
+        }
+
+        func values(_ name: String) -> [String] { pairs.filter { $0.0 == name }.map(\.1) }
+
+        func value(_ name: String) throws -> String? {
+            let found = values(name)
+            guard found.count <= 1 else { throw Failure.usage }
+            return found.first
+        }
+    }
+}

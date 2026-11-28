@@ -17,6 +17,9 @@ public struct DeveloperCapture: Sendable {
     }
 
     /// One dictation's results. Text fields hold exactly what each stage produced.
+    /// Captures older than this are deleted, with their audio.
+    public static let retention: TimeInterval = 12 * 60 * 60
+
     public struct Record: Codable, Sendable, Equatable {
         public var id: String
         public var createdAt: Date
@@ -33,28 +36,38 @@ public struct DeveloperCapture: Sendable {
         public var transcriptionPrimary: TranscriptionModel
         public var transcriptionFallback: TranscriptionModel?
         public var transcriptionLanguage: String
-        public var transcriptionAnsweredBy: TranscriptionModel
+        /// Nil when transcription failed.
+        public var transcriptionAnsweredBy: TranscriptionModel?
         public var transcriptionFallbackReason: String?
+        /// Why transcription failed. The audio is still archived.
+        public var transcriptionError: String?
         public var transcriptionSeconds: Double
         public var rawTranscript: String
         public var dictionaryCorrected: String
         public var vocabularyTerms: Int
+        /// The dictionary terms cleanup received, in order.
+        public var vocabulary: [String]?
         public var cleanupEnabled: Bool
         public var cleanupProviderID: String
         public var cleanupModel: String
         public var cleanupOutcome: String
         public var cleanupSkippedReason: String?
         public var cleanupSeconds: Double
+        /// The model's reply when the text checks rejected it and the raw text was delivered.
+        public var cleanupRejectedOutput: String?
+        /// An error cleanup threw instead of returning a result.
+        public var cleanupError: String?
         public var cleaned: String?
         public var delivered: String?
         public var delivery: String
 
         public init(id: String, createdAt: Date, appVersion: String, recordingSeconds: Double, silenceTrimmedSeconds: Double,
                     uploadBytes: Int, targetApp: String, formattingStyle: FormattingStyle,
-                    transcription: TranscriptionSettings, answeredBy: TranscriptionModel, fallbackReason: String?,
+                    transcription: TranscriptionSettings, answeredBy: TranscriptionModel?, fallbackReason: String?,
                     transcriptionSeconds: Double, rawTranscript: String, dictionaryCorrected: String, vocabularyTerms: Int,
                     cleanup: CleanupSettings, cleanupOutcome: String, cleanupSkippedReason: String?, cleanupSeconds: Double,
-                    cleaned: String?, delivered: String?, delivery: String) {
+                    cleaned: String?, delivered: String?, delivery: String, transcriptionError: String? = nil,
+                    vocabulary: [String]? = nil, cleanupRejectedOutput: String? = nil, cleanupError: String? = nil) {
             self.id = id
             self.createdAt = createdAt
             self.appVersion = appVersion
@@ -81,22 +94,29 @@ public struct DeveloperCapture: Sendable {
             self.cleaned = cleaned
             self.delivered = delivered
             self.delivery = delivery
+            self.transcriptionError = transcriptionError
+            self.vocabulary = vocabulary
+            self.cleanupRejectedOutput = cleanupRejectedOutput
+            self.cleanupError = cleanupError
         }
     }
 
     /// Moves the recordings into the archive and writes `<stem>.json` beside them.
     /// On the same volume the moves are renames, so no audio is copied or re-encoded.
+    /// With `copy`, the recordings stay in place, for example for a retry; on APFS
+    /// the copies are clones. Saving also deletes captures past `retention`.
     @discardableResult
-    public func save(_ record: Record, audio: URL, original: URL?) throws -> URL {
+    public func save(_ record: Record, audio: URL, original: URL?, copy: Bool = false) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let stem = Self.stem(id: record.id, date: record.createdAt)
         var record = record
+        let transfer = copy ? fm.copyItem(at:to:) : fm.moveItem(at:to:)
         record.audioFile = "\(stem).\(audio.pathExtension)"
-        try fm.moveItem(at: audio, to: directory.appending(path: record.audioFile))
+        try transfer(audio, directory.appending(path: record.audioFile))
         if let original, fm.fileExists(atPath: original.path) {
             let name = "\(stem)-original.\(original.pathExtension)"
-            try fm.moveItem(at: original, to: directory.appending(path: name))
+            try transfer(original, directory.appending(path: name))
             record.originalAudioFile = name
         }
         let encoder = JSONEncoder()
@@ -104,6 +124,7 @@ public struct DeveloperCapture: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         let file = directory.appending(path: "\(stem).json")
         try encoder.encode(record).write(to: file, options: .atomic)
+        _ = try? prune()
         return file
     }
 

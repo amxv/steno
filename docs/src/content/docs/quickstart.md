@@ -34,7 +34,8 @@ To choose a different interval, pass it in seconds to the installer. For example
 1. Choose **Permissions…** from the waveform menu. Grant **Microphone** access for recording and **Accessibility** for the hotkey and automatic paste. If the hotkey remains unavailable after granting access, use **Relaunch steno** in Permissions.
 2. Sign in to DeepInfra, create an API key and copy it when shown. [DeepInfra API keys](https://deepinfra.com/dash/keys)
 3. Open **Settings…** and choose **Providers** in the sidebar. Click **Edit…** next to **DeepInfra**, paste the key and click **Save**. steno stores the key in your login Keychain. To use a different endpoint, follow [Models and providers](/docs/models).
-4. Choose **Transcription** in the sidebar and click **Test** next to the primary model. You should see a sentence from the bundled recording and the elapsed time. The **Test** button in **Cleanup** sends a separate sample sentence.
+4. Cleanup runs on Claude by default. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys), click **Edit…** next to **Anthropic** in **Providers**, paste it and click **Save**. Until you add it, cleanup uses GLM 5.3 Flash on DeepInfra, so dictation works with only the DeepInfra key.
+5. Choose **Transcription** in the sidebar and click **Test** next to the primary model. You should see a sentence from the bundled recording and the elapsed time. The **Test** button in **Cleanup** sends a separate sample sentence.
 
 ## Dictate a sentence
 

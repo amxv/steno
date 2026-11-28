@@ -1,11 +1,14 @@
 import StenoCore
 import SwiftUI
 
+/// The tag the model pickers use for "Custom…".
+let customModelTag = "custom"
+
+/// Provider and model ID fields for a model that isn't in the catalog.
 struct ModelSelectionFields: View {
     let providers: [Provider]
     @Binding var providerID: String
     @Binding var model: String
-    let knownModels: [String]
     let save: () -> Void
     @FocusState private var editingModel: Bool
 
@@ -16,22 +19,11 @@ struct ModelSelectionFields: View {
             }
             ForEach(providers) { Text($0.name).tag($0.id) }
         }
-        LabeledContent("Model") {
-            HStack {
-                TextField("Model ID", text: $model)
-                    .labelsHidden().textFieldStyle(.roundedBorder)
-                    .focused($editingModel).onSubmit(save)
-                    .onChange(of: editingModel) { _, editing in if !editing { save() } }
-                if providerID == Provider.deepInfra.id {
-                    Menu {
-                        ForEach(knownModels, id: \.self) { known in
-                            Button(known) { model = known; save() }
-                        }
-                    } label: { Image(systemName: "chevron.down") }
-                    .accessibilityLabel("Choose model")
-                    .menuIndicator(.hidden).fixedSize()
-                }
-            }
+        LabeledContent("Model ID") {
+            TextField("Model ID", text: $model)
+                .labelsHidden().textFieldStyle(.roundedBorder)
+                .focused($editingModel).onSubmit(save)
+                .onChange(of: editingModel) { _, editing in if !editing { save() } }
         }
     }
 }
