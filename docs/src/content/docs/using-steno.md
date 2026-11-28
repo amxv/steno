@@ -9,6 +9,8 @@ category: Guides
 
 Tap **fn** on its own to record. The tap completes on release, within one second. Using fn with another key leaves that shortcut available to the app you are using. A level meter and elapsed time appear in the pill. Tap again to finish. At ten minutes steno stops and processes the recording automatically.
 
+While recording, steno mutes the current sound output if the device supports software mute or volume control. Music keeps playing silently. Sound returns as soon as you stop or cancel, even while transcription is still running. An output that was already muted stays muted.
+
 Press **Esc** during recording or processing to cancel. If you already stopped recording, an upload might already have reached the provider. An accidental tap producing less than 0.3 seconds of audio is discarded.
 
 ## Where the words go

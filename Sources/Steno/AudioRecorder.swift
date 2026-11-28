@@ -59,6 +59,7 @@ nonisolated private final class CaptureSink: @unchecked Sendable {
 
 final class AudioRecorder {
     private let engine = AVAudioEngine()
+    private let outputMute = RecordingOutputMute()
     private var sink: CaptureSink?
     private var installedTap = false
     private var configurationObserver: NSObjectProtocol?
@@ -85,6 +86,7 @@ final class AudioRecorder {
             inputListener = listener
         }
         do {
+            outputMute.start()
             try engine.start()
             audioLog.info("Recorder started")
         } catch {
@@ -103,6 +105,7 @@ final class AudioRecorder {
             self.configurationObserver = nil
         }
         engine.stop()
+        outputMute.stop()
         if installedTap { engine.inputNode.removeTap(onBus: 0); installedTap = false }
         defer { sink = nil }
         guard let recording = try sink?.finish() else { return nil }
