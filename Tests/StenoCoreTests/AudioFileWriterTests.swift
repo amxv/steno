@@ -2,7 +2,7 @@ import AVFAudio
 import Testing
 import StenoCore
 
-private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double, loud: Bool) throws -> AVAudioPCMBuffer {
+private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double, loud: Bool, hz: Double = 440) throws -> AVAudioPCMBuffer {
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels))
     let frames = AVAudioFrameCount(rate * seconds)
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
@@ -10,7 +10,7 @@ private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double
     for channel in 0..<Int(channels) {
         let samples = buffer.floatChannelData![channel]
         for i in 0..<Int(frames) {
-            samples[i] = loud ? Float(0.75 * sin(2 * Double.pi * 440 * Double(i) / rate)) : 0
+            samples[i] = loud ? Float(0.75 * sin(2 * Double.pi * hz * Double(i) / rate)) : 0
         }
     }
     return buffer
@@ -41,6 +41,23 @@ private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double
         #expect(result.frameLength == 1600)
         #expect(UnsafeBufferPointer(start: result.floatChannelData![0], count: 1600).contains { abs($0) > 0.1 })
     }
+}
+
+@Test func stationaryBarsVaryWithFrequencyAtEqualVolumeAndCollapseInSilence() throws {
+    let url = URL.temporaryDirectory.appending(path: "\(UUID()).m4a")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let writer = try AudioFileWriter(url: url)
+    func measure(_ hz: Double, loud: Bool = true) throws -> SpeechMeter {
+        let input = try buffer(rate: 16_000, channels: 1, seconds: 0.2, loud: loud, hz: hz)
+        return try #require(writer.append(input).meter)
+    }
+    let low = try measure(375)
+    let high = try measure(2320)
+    #expect(abs(low.level - high.level) < 0.02)
+    #expect(low.barHeights[3] > high.barHeights[3] + 1)
+    #expect(high.barHeights[8] > low.barHeights[8] + 1)
+    #expect(try measure(0, loud: false).barHeights == SpeechMeter.quiet.barHeights)
+    _ = try writer.finish()
 }
 
 @Test func capsTheFileAtTenMinutesOfCapturedAudio() throws {

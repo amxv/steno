@@ -6,7 +6,7 @@ import StenoCore
 nonisolated private let audioLog = Logger(subsystem: "com.amxv.steno", category: "recorder")
 
 nonisolated enum CaptureEvent: Sendable {
-    case progress(level: Double, elapsed: Double)
+    case progress(meter: SpeechMeter, elapsed: Double)
     case limitReached, deviceChanged
     case failure(String)
 }
@@ -37,7 +37,7 @@ nonisolated private final class CaptureSink: @unchecked Sendable {
             }
             do {
                 let progress = try writer.append(buffer)
-                if let level = progress.level { emit(.progress(level: level, elapsed: progress.duration)) }
+                if let meter = progress.meter { emit(.progress(meter: meter, elapsed: progress.duration)) }
                 if progress.reachedLimit {
                     accepting = false
                     emit(.limitReached)

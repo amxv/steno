@@ -222,8 +222,8 @@ final class DictationController {
                 Task { @MainActor in
                     guard let self, self.generation == token, self.session.state == .recording else { return }
                     switch event {
-                    case let .progress(level, elapsed):
-                        self.hud.show(.recording(level: level, elapsed: elapsed, keyRejected: self.keyRejected))
+                    case let .progress(meter, elapsed):
+                        self.hud.show(.recording(meter: meter, elapsed: elapsed, keyRejected: self.keyRejected))
                     case .limitReached: self.send(.limitReached)
                     case .deviceChanged:
                         self.log.info("Input device changed; finishing captured audio")
@@ -232,7 +232,7 @@ final class DictationController {
                     }
                 }
             }
-            hud.show(.recording(level: 0, elapsed: 0))
+            hud.show(.recording(meter: .quiet, elapsed: 0))
             let pipeline = model.transcriptionPipeline
             self.pipeline = pipeline
             probe.begin(pipeline) { [weak self] in

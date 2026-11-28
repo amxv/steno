@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
+import StenoCore
 
 enum HUDState {
-    case recording(level: Double, elapsed: Double, keyRejected: Bool = false)
+    case recording(meter: SpeechMeter, elapsed: Double, keyRejected: Bool = false)
     case working(String)
     case toast(String)
     case error(String)
@@ -13,19 +14,14 @@ struct HUDContent: View {
 
     var body: some View {
         switch state {
-        case let .recording(level, elapsed, keyRejected):
-            // Ignore the room noise floor. Every bar follows the same current sample.
-            let loudness = min(1, max(0, (level - 0.18) / 0.82))
+        case let .recording(meter, elapsed, keyRejected):
             HStack(spacing: 8) {
                 HStack(spacing: 2.5) {
-                    ForEach(0..<11) { i in
-                        let position = Double(i) / 10
-                        let envelope = 0.42 + 0.58 * sin(.pi * position)
-                        let height = 2.8 + 19 * envelope * loudness
-                        Capsule().fill(.white).frame(width: 2.8, height: height)
+                    ForEach(meter.barHeights.indices, id: \.self) { i in
+                        Capsule().fill(.white).frame(width: 2.8, height: meter.barHeights[i])
                     }
                 }
-                .animation(.easeOut(duration: 0.08), value: loudness)
+                .animation(.easeOut(duration: 0.08), value: meter.barHeights)
                 if keyRejected { Text("Transcription key rejected").foregroundStyle(.orange) }
             }
             .padding(.horizontal, 16)

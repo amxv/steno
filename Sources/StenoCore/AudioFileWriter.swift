@@ -16,7 +16,8 @@ public final class AudioFileWriter {
     public struct Progress: Sendable {
         public let duration: Double
         /// A new normalized RMS level about ten times per second.
-        public let level: Double?
+        public var level: Double? { meter?.level }
+        public let meter: SpeechMeter?
         public let reachedLimit: Bool
     }
 
@@ -66,18 +67,16 @@ public final class AudioFileWriter {
             try write(converted)
             if framesWritten >= nextMeterFrame, let samples = converted.floatChannelData?[0], converted.frameLength > 0 {
                 let count = Int(converted.frameLength)
-                let power = UnsafeBufferPointer(start: samples, count: count).reduce(Float.zero) { $0 + $1 * $1 }
-                let db = 10 * log10(max(Double(power) / Double(count), 1e-10))
                 nextMeterFrame = framesWritten + 1_600
-                return progress(level: min(1, max(0, (db + 60) / 60)))
+                return progress(meter: SpeechMeter.measure(UnsafeBufferPointer(start: samples, count: count)))
             }
         }
-        return progress(level: nil)
+        return progress(meter: nil)
     }
 
-    private func progress(level: Double?) -> Progress {
+    private func progress(meter: SpeechMeter?) -> Progress {
         Progress(duration: Double(capturedFrames) / outputFormat.sampleRate,
-                 level: level, reachedLimit: capturedFrames == limit)
+                 meter: meter, reachedLimit: capturedFrames == limit)
     }
 
     private func write(_ converted: AVAudioPCMBuffer) throws {
@@ -107,6 +106,6 @@ public final class AudioFileWriter {
     public func finish() throws -> RecordedAudio {
         defer { file = nil } // Finalize AAC packets and the M4A container.
         try drainConverter()
-        return RecordedAudio(file: url, duration: progress(level: nil).duration)
+        return RecordedAudio(file: url, duration: progress(meter: nil).duration)
     }
 }
