@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+output=${1:-"$root/.build/steno.app"}
+[[ "$(basename "$output")" == "steno.app" ]] || { echo "Expected an output path ending in steno.app" >&2; exit 2; }
+mkdir -p "$(dirname "$output")"
+parent=$(cd "$(dirname "$output")" && pwd -P)
+if [[ -d "$HOME/.local/bin" && "$parent" -ef "$HOME/.local/bin" ]]; then
+    echo "Use just install to replace the installed application" >&2
+    exit 2
+fi
+stage=$(mktemp -d "$parent/.steno-build.XXXXXX")
+trap '/bin/rm -R "$stage"' EXIT
+trap 'exit 1' INT HUP TERM
+app="$stage/steno.app"
+swift build --package-path "$root" -c release --product steno
+bin=$(swift build --package-path "$root" -c release --show-bin-path)
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin/steno" "$app/Contents/MacOS/"
+cp "$root/Info.plist" "$app/Contents/"
+ditto "$root/Resources" "$app/Contents/Resources"
+if [[ -f "$app/Contents/Resources/.gitkeep" ]]; then /bin/rm "$app/Contents/Resources/.gitkeep"; fi
+version=$("$bin/steno" --version)
+for key in CFBundleShortVersionString CFBundleVersion; do
+    /usr/libexec/PlistBuddy -c "Set :$key $version" "$app/Contents/Info.plist"
+done
+"$root/scripts/sign.sh" "$app"
+if [[ -e "$parent/steno.app" ]]; then /bin/rm -R "$parent/steno.app"; fi
+mv "$app" "$parent/steno.app"
+echo "Built $parent/steno.app"
