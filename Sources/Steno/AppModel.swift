@@ -150,11 +150,13 @@ final class AppModel: ObservableObject {
     /// Cleans with the saved cleanup model, or with `choice` for this call only.
     /// Without an Anthropic key, a Claude model is replaced by
     /// `ModelCatalog.keylessCleanup` on DeepInfra. `config` is what actually ran.
-    /// `screen` is sent only while screen context is on.
-    func clean(_ text: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice? = nil,
-               screen: ScreenContext? = nil) async throws -> (result: CleanupResult, seconds: Double, config: CleanupSettings) {
+    /// `screen` is sent only while screen context is on. `instructions` replaces the
+    /// saved custom instructions for this call.
+    func clean(_ text: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice? = nil, screen: ScreenContext? = nil,
+               instructions: String? = nil) async throws -> (result: CleanupResult, seconds: Double, config: CleanupSettings) {
         let start = ContinuousClock.now
         var config = choice?.applied(to: settings.cleanup) ?? settings.cleanup
+        if let instructions { config.customInstructions = instructions }
         var fallback = choice?.provider
         if await needsAnthropicKey(config) {
             let keyless = ModelCatalog.keylessCleanup

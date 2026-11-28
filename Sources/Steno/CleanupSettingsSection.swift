@@ -12,12 +12,16 @@ struct CleanupSettingsSection: View {
     @State private var custom = false
     @State private var missingKey = false
     @State private var screenRecording = CGPreflightScreenCaptureAccess()
+    @State private var instructions: String
+    @State private var instructionsResult = ""
     @FocusState private var editingParameters: Bool
+    @FocusState private var editingInstructions: Bool
 
     init(app: AppModel) {
         self.app = app
         _model = State(initialValue: app.settings.cleanup.model)
         _parameters = State(initialValue: Self.json(app.settings.cleanup.extraBody))
+        _instructions = State(initialValue: app.settings.cleanup.customInstructions)
     }
 
     private static func json(_ body: [String: JSONValue]) -> String {
@@ -54,6 +58,23 @@ struct CleanupSettingsSection: View {
                 .settingsFooter()
         }
         .onAppear { screenRecording = CGPreflightScreenCaptureAccess() }
+        Section {
+            TextField("Custom instructions", text: $instructions,
+                      prompt: Text("For example: I dictate prompts for coding agents. Keep every request as a request to the agent."),
+                      axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .focused($editingInstructions)
+                .lineLimit(3...12)
+            if !instructionsResult.isEmpty { SettingsMessage(instructionsResult) }
+        } header: {
+            Text("Custom instructions")
+        } footer: {
+            Text("Rules in your own words that cleanup follows for every dictation. They go to the cleanup provider with each request, and where one conflicts with steno's own rules, yours wins.")
+                .settingsFooter()
+        }
+        .onChange(of: editingInstructions) { _, focused in if !focused { saveInstructions() } }
+        .onDisappear { saveInstructions() }
         Section {
             Picker("Model", selection: Binding(get: { custom ? customModelTag : catalogTag }, set: { choose($0) })) {
                 Section("DeepInfra") {
@@ -114,6 +135,15 @@ struct CleanupSettingsSection: View {
             result = ""
         } catch { result = error.localizedDescription; return }
 
+    }
+
+    private func saveInstructions() {
+        let text = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limit = CleanupSettings.customInstructionsLimit
+        instructionsResult = text.count > limit ? "Only the first \(limit.formatted()) characters are sent." : ""
+        guard text != app.settings.cleanup.customInstructions else { return }
+        do { try app.save { $0.cleanup.customInstructions = text } }
+        catch { instructionsResult = error.localizedDescription }
     }
 
     @discardableResult private func save() -> Bool {

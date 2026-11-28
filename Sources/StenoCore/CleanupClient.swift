@@ -24,11 +24,12 @@ public struct CleanupClient: Sendable {
         guard settings.timeoutSeconds > 0, settings.timeoutSeconds.isFinite else { throw ProviderError.timeout }
         let screen = (provider.kind == .anthropic ? screen : screen?.withoutImage()).flatMap { $0.isEmpty ? nil : $0 }
         let user = "<transcript>\n\(CleanupPrompt.normalize(transcript))\n</transcript>"
+        let destination = CleanupPrompt.destination(target: target, vocabulary: vocabulary, screen: screen,
+                                                    custom: settings.customInstructions)
         let request = provider.kind == .anthropic
-            ? try messagesRequest(destination: CleanupPrompt.destination(target: target, vocabulary: vocabulary, screen: screen),
-                                  user: Self.messagesContent(user, screen: screen),
+            ? try messagesRequest(destination: destination, user: Self.messagesContent(user, screen: screen),
                                   maxTokens: Self.tokenLimit(transcript) * 2, provider: provider, apiKey: apiKey, settings: settings)
-            : try Self.chatRequest(system: CleanupPrompt.system(target: target, vocabulary: vocabulary, screen: screen),
+            : try Self.chatRequest(system: CleanupPrompt.instructions + destination,
                                    user: screen.map { CleanupPrompt.screenTerms($0.terms) + "\n" + user } ?? user,
                                    transcript: transcript, provider: provider, apiKey: apiKey, settings: settings)
         let data = try await withThrowingTaskGroup(of: Data.self) { group in

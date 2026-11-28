@@ -52,7 +52,7 @@ Each dictation that reaches transcription lands in `~/Library/Application Suppor
 
 - `.m4a` is the upload the transcription model received, with long pauses shortened.
 - `-original.m4a` is the untrimmed recording, written only while capture is on.
-- `.json` records the app version, target app and formatting style, recording and trimmed seconds, upload size, configured and answering transcription models with any fallback reason or transcription error, raw transcript, dictionary-corrected text and the vocabulary sent to cleanup, cleanup model and outcome with any skip reason, rejected reply or error, the screen terms sent with cleanup and the screenshot's size (never the screenshot), cleaned and delivered text, and the stage timings.
+- `.json` records the app version, target app and formatting style, recording and trimmed seconds, upload size, configured and answering transcription models with any fallback reason or transcription error, raw transcript, dictionary-corrected text and the vocabulary sent to cleanup, cleanup model, custom instructions and outcome with any skip reason, rejected reply or error, the screen terms sent with cleanup and the screenshot's size (never the screenshot), cleaned and delivered text, and the stage timings.
 
 Nothing in this folder is uploaded. steno deletes each capture, audio and record together, 12 hours after it was made, whether or not capture is still on. To turn it off and clear the archive now:
 
@@ -70,7 +70,7 @@ STENO=~/.local/bin/steno.app/Contents/MacOS/steno
 $STENO captures list [--limit <n>] [--json]
 $STENO captures show [latest|<id>] [--json]
 $STENO captures rerun [latest|<id>] [--model <id>] [--json]
-$STENO cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>] [--json] < transcript.txt
+$STENO cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>] [--instructions <text>] [--json] < transcript.txt
 $STENO models [--json]
 $STENO screen-context [--app <name>] [--image <path>] [--json]
 $STENO dictionary list [--json]
@@ -81,7 +81,7 @@ $STENO credits connect [--json] < session.txt
 $STENO credits disconnect
 ```
 
-`captures show` prints the raw, dictionary-corrected, cleaned and delivered text with the audio paths. `captures rerun` and `cleanup` run the current dictionary, cleanup prompt and saved cleanup model, or the model from `--model` (IDs from `steno models`), and need that provider's key in the Keychain or in `STENO_PROVIDER_KEY`. While screen context is on, `captures rerun` sends the capture's stored screen terms, and `cleanup --screen-terms "a, b"` sends terms of your own; neither has a screenshot. `screen-context` prints what a dictation into an app, or the frontmost one, would send as screen context, and `--image` saves its screenshot locally. Dictionary edits take a lock shared with the app, and a running steno reloads them automatically. Set `STENO_DATA_DIR` to run the commands against another folder instead of `~/Library/Application Support/steno`.
+`captures show` prints the raw, dictionary-corrected, cleaned and delivered text with the audio paths. `captures rerun` and `cleanup` run the current dictionary, cleanup prompt and saved cleanup model, or the model from `--model` (IDs from `steno models`), and need that provider's key in the Keychain or in `STENO_PROVIDER_KEY`. While screen context is on, `captures rerun` sends the capture's stored screen terms, and `cleanup --screen-terms "a, b"` sends terms of your own; neither has a screenshot. `cleanup --instructions <text>` tries custom instructions in place of the saved ones. `screen-context` prints what a dictation into an app, or the frontmost one, would send as screen context, and `--image` saves its screenshot locally. Dictionary edits take a lock shared with the app, and a running steno reloads them automatically. Set `STENO_DATA_DIR` to run the commands against another folder instead of `~/Library/Application Support/steno`.
 
 `credits` prints the Claude API balance of every API organization your session can read, with grants, expiry dates and month-to-date spend. `credits connect` reads a platform.claude.com `sessionKey` cookie (or a Cookie header containing it) from stdin, checks it and saves it in the Keychain; `credits disconnect` removes it. `STENO_CONSOLE_SESSION` supplies a session for `credits` without the Keychain. The session is never printed.
 

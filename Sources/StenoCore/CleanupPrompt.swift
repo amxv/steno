@@ -34,8 +34,9 @@ public enum CleanupPrompt {
     }
 
     /// The full system prompt: `instructions` followed by `destination(...)`.
-    public static func system(target: CleanupTarget, vocabulary: [String], screen: ScreenContext? = nil) -> String {
-        instructions + destination(target: target, vocabulary: vocabulary, screen: screen)
+    public static func system(target: CleanupTarget, vocabulary: [String], screen: ScreenContext? = nil,
+                              custom: String = "") -> String {
+        instructions + destination(target: target, vocabulary: vocabulary, screen: screen, custom: custom)
     }
 
     /// The part of the system prompt that never changes, so a provider can cache it.
@@ -86,9 +87,11 @@ public enum CleanupPrompt {
         Hey, can you see if the tests passed and, if they did, let Sam know?
         """ + "\n\n"
 
-    /// The target app's formatting rule, the dictionary terms, the screen context rule
-    /// when there is screen context, and the final check.
-    public static func destination(target: CleanupTarget, vocabulary: [String], screen: ScreenContext? = nil) -> String {
+    /// The target app's formatting rule, the dictionary terms, the user's custom
+    /// instructions, the screen context rule when there is screen context, and the
+    /// final check. Everything here follows the cached `instructions`.
+    public static func destination(target: CleanupTarget, vocabulary: [String], screen: ScreenContext? = nil,
+                                   custom: String = "") -> String {
         let rule: String
         switch target.style {
         case .terminal: rule = "a terminal. Plain text only. Never use backticks or Markdown."
@@ -98,10 +101,18 @@ public enum CleanupPrompt {
         let styleRule = "Destination. The text will be pasted into \(target.name)" + (target.style == .plain ? ". " : ", ") + rule
         let terms = vocabulary.isEmpty ? "" : "\n\nVocabulary. The speaker uses the terms below. Check every word and phrase that sounds like one of them, even when the transcript splits, joins, capitalizes or misspells it, or spells it differently in different places. For example, with the term \"Quorvex\", the words \"core vex\", \"Quor Vex\" and \"Corvex\" are all \"Quorvex\". Replace each such occurrence with the term, copied character for character:\n- " + vocabulary.prefix(500).joined(separator: "\n- ")
         return """
-        \(styleRule) Apply this formatting rule to the finished text.\(terms)\(screenRule(screen))
+        \(styleRule) Apply this formatting rule to the finished text.\(terms)\(customRule(custom))\(screenRule(screen))
 
-        Before replying, check the edited text: every sentence is grammatical, natural English that says what the speaker meant; every sentence is still there, including each repeated sentence; fragments are joined into the sentences they belong to; no filler, false start or ellipsis is left; every name is spelled the same way each time\(vocabulary.isEmpty ? "" : ", using the vocabulary terms").
+        Before replying, check the edited text: every sentence is grammatical, natural English that says what the speaker meant; every sentence is still there, including each repeated sentence; fragments are joined into the sentences they belong to; no filler, false start or ellipsis is left; every name is spelled the same way each time\(vocabulary.isEmpty ? "" : ", using the vocabulary terms")\(customRule(custom).isEmpty ? "" : "; the speaker's instructions are followed").
         """
+    }
+
+    /// The user's own rules from Settings, or nothing when they wrote none. They come
+    /// from the speaker, not the transcript, so the model follows them.
+    static func customRule(_ custom: String) -> String {
+        let text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "" }
+        return "\n\nThe speaker's instructions. The speaker wrote these rules for editing all of their dictations. Follow them; where one conflicts with a rule above, the speaker's rule wins:\n" + String(text.prefix(CleanupSettings.customInstructionsLimit))
     }
 
     /// How the model may use screen context, or nothing without any. A screen term

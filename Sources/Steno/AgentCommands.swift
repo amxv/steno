@@ -11,7 +11,8 @@ enum AgentCommands {
       steno captures list [--limit <n>] [--json]
       steno captures show [latest|<id>] [--json]
       steno captures rerun [latest|<id>] [--model <id>] [--json]
-      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>] [--json] < transcript.txt
+      steno cleanup [--style plain|terminal|markdown] [--app <name>] [--model <id>] [--screen-terms <list>]
+                    [--instructions <text>] [--json] < transcript.txt
       steno models [--json]
       steno screen-context [--app <name>] [--image <path>] [--json]
       steno dictionary list [--json]
@@ -72,7 +73,7 @@ enum AgentCommands {
                 print(describe(rerun, raw: record.rawTranscript, stored: record))
             }
         case ("cleanup", nil):
-            try options.expect(positional: 0, flags: ["--style", "--app", "--model", "--screen-terms", "--json"])
+            try options.expect(positional: 0, flags: ["--style", "--app", "--model", "--screen-terms", "--instructions", "--json"])
             let style = try options.value("--style").map { value -> FormattingStyle in
                 guard let style = FormattingStyle(rawValue: value) else { throw Failure.usage }
                 return style
@@ -83,7 +84,7 @@ enum AgentCommands {
                 $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             } ?? []
             let rerun = try await clean(text, target: CleanupTarget(name: try options.value("--app") ?? "Notes", style: style),
-                                        choice: try choice(options), screenTerms: terms)
+                                        choice: try choice(options), screenTerms: terms, instructions: try options.value("--instructions"))
             if options.json { try printJSON(rerun) } else { print(describe(rerun, raw: text, stored: nil)) }
         case ("models", nil):
             try options.expect(positional: 0, flags: ["--json"])
@@ -168,14 +169,15 @@ enum AgentCommands {
     /// The current dictionary and cleanup prompt on `raw`, as a dictation would run them now,
     /// with the saved cleanup model or `choice`. `STENO_PROVIDER_KEY` replaces the Keychain key.
     /// `screenTerms` stand in for screen context, without a screenshot.
+    /// `instructions` replaces the saved custom instructions.
     private static func clean(_ raw: String, target: CleanupTarget, choice: ModelCatalog.CleanupChoice?,
-                              screenTerms: [String] = []) async throws -> RerunJSON.Current {
+                              screenTerms: [String] = [], instructions: String? = nil) async throws -> RerunJSON.Current {
         let store = SettingsStore(file: dataDirectory.appending(path: "settings.json"))
         let override = ProcessInfo.processInfo.environment["STENO_PROVIDER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
         let model = try override.map { try AppModel(store: store, secrets: FixedSecretStore(key: $0)) } ?? AppModel(store: store)
         let corrected = model.correct(raw)
         let screen = screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: screenTerms)
-        let reply = try await model.clean(corrected, target: target, choice: choice, screen: screen)
+        let reply = try await model.clean(corrected, target: target, choice: choice, screen: screen, instructions: instructions)
         let config = reply.config
         return .init(dictionaryCorrected: corrected, cleaned: reply.result.text, outcome: reply.result.outcome.rawValue,
                      skippedReason: reply.result.skippedReason, rejectedOutput: reply.result.rejectedOutput,
@@ -218,6 +220,7 @@ enum AgentCommands {
                 + (r.cleanupSkippedReason.map { ", skipped: \($0)" } ?? ""),
             "delivery: \(r.delivery)", "vocabulary: \(r.vocabulary.map { $0.joined(separator: ", ") } ?? "\(r.vocabularyTerms) terms")"
         ]
+        if let custom = r.customInstructions { lines.append("custom instructions: \(custom.replacing(/\s+/, with: " "))") }
         if let terms = r.screenTerms {
             let shot = r.screenshotWidth.map { "\($0)x\(r.screenshotHeight ?? 0) JPEG, \(r.screenshotBytes ?? 0) bytes (not kept)" } ?? "none"
             lines += ["screenshot: \(shot)", "screen terms: \(terms.isEmpty ? "none" : terms.joined(separator: ", "))"]

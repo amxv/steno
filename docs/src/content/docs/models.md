@@ -64,6 +64,12 @@ Toggle **Clean up transcriptions** in the **Cleanup** pane. Cleanup turns speech
 
 A dictation longer than about 120 words is split at sentence ends into parts that are cleaned at the same time, so long dictations finish sooner. Each part has its own content checks. A rejected part is delivered as transcribed, and the rest stay cleaned.
 
+### Custom instructions
+
+**Custom instructions** in the **Cleanup** pane holds rules in your own words that cleanup follows for every dictation, such as how you address the agents you dictate to or words the speech model keeps getting wrong in your voice. steno adds them to every cleanup request, after its own rules; where one conflicts with steno's rules, yours wins. Leave the field empty to send none. Only the first 2,000 characters are sent. For example, someone who dictates prompts for coding agents might write:
+
+> I dictate prompts and requests for coding agents. Keep every request to the agent as a request; never rewrite it as something I will do ("Send an agent" stays "Send an agent", never "I'll send an agent"). The speech model often hears "I want you to" as "I wanted to". Unless the sentence clearly describes something in the past, "I wanted to" means "I want you to".
+
 ### Screen context
 
 **Use screen context**, on by default in the **Cleanup** pane, sends cleanup what is on screen in the window you dictate into, so it spells names, identifiers and product names the way they appear there. When you start recording, steno reads that window while you speak: up to 150 names and terms from its accessibility tree, such as `check:all`, `premier_caterpillar` or "Sonnet 5.5", and a screenshot scaled to 1280 pixels on its long edge. The screenshot needs **Screen Recording** in **Settings → Permissions**; without it, cleanup receives only the names and terms. Cleanup never waits for screen context: whatever is ready when cleanup starts goes with the transcript, usually all of it. The model changes a word to a screen term only when it sounds like that term, and keeps names that aren't on screen as you said them.

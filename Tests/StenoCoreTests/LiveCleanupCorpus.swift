@@ -16,17 +16,20 @@ struct CorpusCase: Decodable {
     var words: ClosedRange<Int>?
     /// Names read from the window, sent as screen context without a screenshot.
     var screenTerms: [String] = []
+    /// Custom instructions for this case. The saved ones never apply to the corpus.
+    var instructions = ""
 
     init(name: String, raw: String, style: FormattingStyle = .plain, vocabulary: [String] = [], contains: [String] = [],
          excludes: [String] = [], exactExcludes: [String] = [], capitalized: Bool = false, question: Bool = false,
-         words: ClosedRange<Int>? = nil, screenTerms: [String] = []) {
+         words: ClosedRange<Int>? = nil, screenTerms: [String] = [], instructions: String = "") {
         (self.name, self.raw, self.style, self.vocabulary, self.screenTerms) = (name, raw, style, vocabulary, screenTerms)
+        self.instructions = instructions
         self.exactExcludes = exactExcludes
         (self.contains, self.excludes, self.capitalized, self.question, self.words) = (contains, excludes, capitalized, question, words)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, raw, style, vocabulary, contains, excludes, exactExcludes, capitalized, question, minWords, maxWords, screenTerms
+        case name, raw, style, vocabulary, contains, excludes, exactExcludes, capitalized, question, minWords, maxWords, screenTerms, instructions
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +44,7 @@ struct CorpusCase: Decodable {
         capitalized = try c.decodeIfPresent(Bool.self, forKey: .capitalized) ?? false
         question = try c.decodeIfPresent(Bool.self, forKey: .question) ?? false
         screenTerms = try c.decodeIfPresent([String].self, forKey: .screenTerms) ?? []
+        instructions = try c.decodeIfPresent(String.self, forKey: .instructions) ?? ""
         if let low = try c.decodeIfPresent(Int.self, forKey: .minWords) {
             words = low...(try c.decodeIfPresent(Int.self, forKey: .maxWords) ?? Int.max)
         }
@@ -90,11 +94,22 @@ private let cases: [CorpusCase] = qualityCases + [
           contains: ["hey", "call me"], capitalized: true, question: true),
     .init(name: "single and double dashes", raw: "run swift build dash c debug dash dash verbose", style: .terminal,
           contains: ["swift build -c debug --verbose"], excludes: ["--c"])
-] + screenCases
+] + screenCases + instructionCases
 
 /// Screen context as a dictation into a busy window sends it, without the screenshot.
 /// A term replaces only words that sound like it; other names stay as spoken.
 private let screenTerms = ["Brindle Otter", "Copper Wren", "check:all", "Quorvex", "tauri:build", "Sonnet 5.5", "Roboflow", "release-notes.md"]
+/// Custom instructions in the shape a user writes them for dictating to coding agents.
+private let agentInstructions = "I dictate requests for coding agents. Keep each request as a request to the agent, never as something I will do. The speech model often hears \"I want you to\" as \"I wanted to\"; unless a sentence clearly describes the past, write \"I want you to\"."
+private let instructionCases: [CorpusCase] = [
+    .init(name: "custom instructions", raw: "right I wanted to move the retry logic into its own file and then ping the reviewer", style: .markdown,
+          contains: ["want you to move the retry logic", "ping the reviewer"], excludes: ["I'll", "I will", "wanted to"],
+          capitalized: true, instructions: agentInstructions),
+    .init(name: "custom instructions keep the past", raw: "last week I wanted to move the retry logic but we ran out of time", style: .markdown,
+          contains: ["I wanted to move the retry logic", "ran out of time"], excludes: ["want you to"], capitalized: true,
+          instructions: agentInstructions)
+]
+
 private let screenCases: [CorpusCase] = [
     .init(name: "screen terms", raw: "ask brindle otter to rerun check all on the quorm vex branch before the tori build", style: .markdown,
           contains: ["Brindle Otter", "check:all", "Quorvex", "tauri:build"], excludes: ["quorm", "tori"], capitalized: true,
@@ -148,9 +163,11 @@ func liveCleanupCorpus() async throws {
             // The app runs the dictionary before cleanup; so does the corpus.
             let corrected = DictionaryReplacer(entries: vocabulary.map { DictionaryEntry(term: $0) }).apply(to: sample.raw)
             let screen = sample.screenTerms.isEmpty ? nil : ScreenContext(processID: 0, terms: sample.screenTerms)
-            let result = try await CleanupRunner.run(corrected) { chunk in
+            var config = settings.cleanup
+            config.customInstructions = sample.instructions
+            let result = try await CleanupRunner.run(corrected) { [config] chunk in
                 try await client.complete(chunk, target: .init(name: app, style: sample.style), vocabulary: vocabulary,
-                                          screen: screen, provider: provider, apiKey: key, settings: settings.cleanup)
+                                          screen: screen, provider: provider, apiKey: key, settings: config)
             }
             if let reason = result.skippedReason { Issue.record("\(sample.name): cleanup skipped: \(reason)") }
             let output = result.text

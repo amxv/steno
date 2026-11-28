@@ -50,6 +50,8 @@ public struct DeveloperCapture: Sendable {
         public var cleanupEnabled: Bool
         public var cleanupProviderID: String
         public var cleanupModel: String
+        /// The custom instructions cleanup received; nil when there were none.
+        public var customInstructions: String?
         public var cleanupOutcome: String
         public var cleanupSkippedReason: String?
         public var cleanupSeconds: Double
@@ -98,6 +100,8 @@ public struct DeveloperCapture: Sendable {
             cleanupEnabled = cleanup.enabled
             cleanupProviderID = cleanup.providerID
             cleanupModel = cleanup.model
+            let custom = cleanup.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+            customInstructions = custom.isEmpty ? nil : custom
             self.cleanupOutcome = cleanupOutcome
             self.cleanupSkippedReason = cleanupSkippedReason
             self.cleanupSeconds = cleanupSeconds
