@@ -3,6 +3,7 @@ import StenoCore
 
 struct SettingsView: View {
     @ObservedObject var app: AppModel
+    @ObservedObject var navigation: SettingsNavigation
     @State private var draftModel: String
     @State private var draftKey = ""
     @State private var keyStored = false
@@ -12,13 +13,14 @@ struct SettingsView: View {
     @FocusState private var focus: Field?
     private enum Field { case key, model }
 
-    init(app: AppModel) {
+    init(app: AppModel, navigation: SettingsNavigation) {
         self.app = app
+        self.navigation = navigation
         _draftModel = State(initialValue: app.settings.transcription.model)
     }
 
     var body: some View {
-        TabView {
+        TabView(selection: $navigation.tab) {
             Form {
                 Toggle("Clean up transcriptions", isOn: Binding(get: { app.settings.cleanup.enabled }, set: { enabled in
                     do { try app.save { $0.cleanup.enabled = enabled }; generalError = "" }
@@ -28,6 +30,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .tabItem { Label("General", systemImage: "gearshape") }
+            .tag(SettingsTab.general)
             Form {
                 Section("DeepInfra") {
                     LabeledContent("API key") {
@@ -65,6 +68,10 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .tabItem { Label("Models", systemImage: "waveform") }
+            .tag(SettingsTab.models)
+            DictionaryTab(app: app, navigation: navigation)
+                .tabItem { Label("Dictionary", systemImage: "character.book.closed") }
+                .tag(SettingsTab.dictionary)
         }
         .frame(minWidth: 480, minHeight: 260)
         .task {

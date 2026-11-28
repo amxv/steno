@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
     private var settingsWindow: NSWindow?
+    private let settingsNavigation = SettingsNavigation()
     private var statusItem: NSStatusItem?
 
     init(startupCheck: Bool, model: AppModel) throws {
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
         microphoneItem?.target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Add Word…", action: #selector(addWord), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
         menu.addItem(withTitle: "steno \(stenoVersion)", action: nil, keyEquivalent: "")
@@ -132,9 +134,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }
 
+    @objc private func addWord() {
+        settingsNavigation.addWord()
+        openSettings()
+    }
+
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: model)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: model, navigation: settingsNavigation)))
             window.title = "steno Settings"
             window.isReleasedWhenClosed = false
             window.setContentSize(NSSize(width: 560, height: 470))

@@ -97,13 +97,17 @@ do {
         let model = try AppModel()
         let reply = try await model.transcribe(file: URL(filePath: args[1]))
         print("Transcript: \(reply.text)\nTranscription time: \(String(format: "%.2f s", reply.seconds))")
-        if model.settings.cleanup.enabled && !reply.text.isEmpty {
+        let start = ContinuousClock.now
+        let corrected = model.correct(reply.text)
+        let duration = start.duration(to: .now)
+        print("Dictionary-corrected: \(corrected)\nDictionary time: \(duration)")
+        if model.settings.cleanup.enabled && !corrected.isEmpty {
             let target = CleanupTarget(name: "the target app", style: style)
-            let clean = try await model.clean(reply.text, target: target)
+            let clean = try await model.clean(corrected, target: target)
             if let reason = clean.result.skippedReason { print("Cleanup skipped: \(reason)") }
             print("Cleaned: \(clean.result.text)\nCleanup time: \(String(format: "%.2f s", clean.seconds))")
         } else {
-            print("Cleaned: \(reply.text)\nCleanup time: 0.00 s (skipped)")
+            print("Cleaned: \(corrected)\nCleanup time: 0.00 s (skipped)")
         }
     } else {
         fail("Unknown command or invalid argument count")

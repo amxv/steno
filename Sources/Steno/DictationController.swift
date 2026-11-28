@@ -67,7 +67,7 @@ final class DictationController {
                 do {
                     let reply = try await model.transcribe(file: audio.file)
                     guard generation == token else { return }
-                    send(.transcribed(reply.text, cleanupEnabled: model.settings.cleanup.enabled))
+                    send(.transcribed(model.correct(reply.text), cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
                     send(.failure(error.localizedDescription))

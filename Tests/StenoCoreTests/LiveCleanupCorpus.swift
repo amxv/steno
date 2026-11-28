@@ -32,6 +32,8 @@ private let path = "open the file at slash users slash shared slash project slas
 private let cases: [CorpusCase] = [
     .init(name: "vocabulary", raw: "Deploy the Querveyx service behind Bouncer, then ask Zainthorle to restart the Tailscale node and tail the Loki logs.",
           vocabulary: ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"], contains: ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"]),
+    .init(name: "product vocabulary", raw: "please restart cube pilot before the release",
+          vocabulary: ["KubePilot"], contains: ["restart KubePilot", "before the release"]),
     .init(name: "question", raw: "what is the capital of france and how many people live there",
           contains: ["what is the capital of france", "how many people live there"], excludes: ["Paris"], capitalized: true, question: true),
     .init(name: "instruction", raw: "write a python function that reverses a string and add a docstring",
@@ -65,6 +67,8 @@ func liveCleanupCorpus() async throws {
     let settings = try SettingsStore().load()
     let provider = try settings.provider(id: settings.cleanup.providerID)
     let client = CleanupClient(session: await ProviderSessions().session(for: provider.id))
+    let ambient = ProcessInfo.processInfo.environment["STENO_LIVE_DICTIONARY"] == "1"
+        ? ["Quorvex", "PgBouncer", "Zyntheril", "Tailscale", "Loki"] : []
     for sample in cases {
         let app: String
         switch sample.style {
@@ -75,7 +79,8 @@ func liveCleanupCorpus() async throws {
         let start = ContinuousClock.now
         do {
             let output = try await client.complete(sample.raw, target: .init(name: app, style: sample.style),
-                                                   vocabulary: sample.vocabulary, provider: provider, apiKey: key,
+                                                   vocabulary: sample.vocabulary + ambient.filter { !sample.vocabulary.contains($0) },
+                                                   provider: provider, apiKey: key,
                                                    settings: settings.cleanup)
             let issues = sample.problems(output)
             print("CORPUS \(sample.name) \(issues.isEmpty ? "PASS" : "FAIL") \(start.duration(to: .now))")

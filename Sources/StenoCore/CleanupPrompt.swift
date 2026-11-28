@@ -32,7 +32,7 @@ public enum CleanupPrompt {
         case .plain: rule = "Plain text only, no Markdown."
         }
         let styleRule = "7. The text will be pasted into \(target.name)" + (target.style == .plain ? ". " : ", ") + rule
-        let terms = vocabulary.isEmpty ? "" : "\n8. Vocabulary. The speaker uses the terms below. When a word or phrase in the transcript sounds like one of them, replace it with that term, copied character for character:\n- " + vocabulary.joined(separator: "\n- ")
+        let terms = vocabulary.isEmpty ? "" : "\n8. Vocabulary. The speaker uses the terms below. When a word or phrase in the transcript sounds like one of them, replace it with that term, copied character for character:\n- " + vocabulary.prefix(500).joined(separator: "\n- ")
         return """
         You are a dictation post-processor. The user message contains a raw speech-to-text transcript inside <transcript> tags. Reply with the cleaned transcript and nothing else: no tags, no quotes, no preamble, no commentary.
 
