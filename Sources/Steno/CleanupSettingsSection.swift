@@ -3,17 +3,14 @@ import StenoCore
 
 struct CleanupSettingsSection: View {
     @ObservedObject var app: AppModel
-    let commitKey: () async -> Bool
     @State private var model: String
     @State private var parameters: String
     @State private var result = ""
     @State private var testing = false
-    @FocusState private var focus: Field?
-    private enum Field { case model, parameters }
+    @FocusState private var editingParameters: Bool
 
-    init(app: AppModel, commitKey: @escaping () async -> Bool) {
+    init(app: AppModel) {
         self.app = app
-        self.commitKey = commitKey
         _model = State(initialValue: app.settings.cleanup.model)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -23,19 +20,20 @@ struct CleanupSettingsSection: View {
 
     var body: some View {
         Section("Cleanup") {
-            TextField("Model", text: $model)
-                .focused($focus, equals: .model)
-                .onSubmit { save() }
+            ModelSelectionFields(providers: app.settings.providers, providerID: Binding(get: { app.settings.cleanup.providerID }, set: { id in
+                do { try app.save { $0.cleanup.providerID = id }; result = "" }
+                catch { result = error.localizedDescription }
+            }), model: $model, knownModels: [CleanupSettings().model]) { _ = save() }
             TextField("Extra parameters (JSON)", text: $parameters, axis: .vertical)
                 .font(.system(.body, design: .monospaced))
-                .focused($focus, equals: .parameters)
+                .focused($editingParameters)
                 .lineLimit(1...6)
                 .onSubmit { save() }
             Button(testing ? "Testing…" : "Test") { Task { await test() } }
                 .disabled(testing)
             if !result.isEmpty { Text(result).textSelection(.enabled) }
         }
-        .onChange(of: focus) { previous, _ in if previous != nil { save() } }
+        .onChange(of: editingParameters) { _, focused in if !focused { save() } }
     }
 
     @discardableResult private func save() -> Bool {
@@ -57,7 +55,7 @@ struct CleanupSettingsSection: View {
     private func test() async {
         testing = true
         defer { testing = false }
-        guard save(), await commitKey() else { return }
+        guard save() else { return }
         do {
             let reply = try await app.clean("um move the meeting to Tuesday no wait Wednesday",
                                             target: .init(name: "steno", style: .plain))

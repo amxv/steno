@@ -6,6 +6,12 @@ struct TimedTranscript {
     let seconds: Double
 }
 
+struct ProviderConnection: Sendable {
+    let provider: Provider
+    let key: String
+    let session: URLSession
+}
+
 extension Duration {
     var secondsValue: Double {
         Double(components.seconds) + Double(components.attoseconds) / 1e18
@@ -14,8 +20,7 @@ extension Duration {
 
 struct TranscriptionPipeline {
     let settings: AppSettings
-    let sessions: ProviderSessions
-    let secrets: any SecretStore
+    let connection: @MainActor @Sendable (String) async throws -> ProviderConnection
 
     static func testClip() throws -> URL {
         guard let url = Bundle.main.url(forResource: "transcription-test", withExtension: "m4a") else {
@@ -25,14 +30,10 @@ struct TranscriptionPipeline {
     }
 
     nonisolated func request(_ model: TranscriptionModel, audio: Data) async throws -> String {
-        let provider = try settings.provider(id: model.providerID)
-        guard let key = try await secrets.key(for: provider.id) else {
-            throw ProviderError.unauthorized("Enter an API key for \(provider.name) in Settings.")
-        }
-        let session = await sessions.session(for: provider.id)
+        let endpoint = try await connection(model.providerID)
         try Task.checkCancellation()
-        return try await TranscriptionClient(session: session).transcribe(audio: audio, provider: provider,
-            apiKey: key, model: model.model, language: settings.transcription.language)
+        return try await TranscriptionClient(session: endpoint.session).transcribe(audio: audio, provider: endpoint.provider,
+            apiKey: endpoint.key, model: model.model, language: settings.transcription.language)
     }
 
     func transcribe(file: URL, probe: ProbeOutcome) async throws -> TimedTranscript {
@@ -51,13 +52,11 @@ struct TranscriptionPipeline {
     func warmCleanup() async {
         let id = settings.cleanup.providerID
         guard settings.cleanup.enabled, id != settings.transcription.providerID,
-              let provider = try? settings.provider(id: id),
-              let key = try? await secrets.key(for: id) else { return }
-        let session = await sessions.session(for: id)
+              let endpoint = try? await connection(id) else { return }
         guard !Task.isCancelled else { return }
-        var request = URLRequest(url: provider.baseURL.appending(path: "models"))
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        _ = try? await session.data(for: request)
+        var request = URLRequest(url: endpoint.provider.baseURL.appending(path: "models"))
+        request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
+        _ = try? await endpoint.session.data(for: request)
     }
 }
 

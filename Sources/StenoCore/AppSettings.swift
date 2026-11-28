@@ -101,6 +101,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     public func provider(id: String) throws -> Provider {
         guard let provider = providers.first(where: { $0.id == id }) else { throw SettingsError.unknownProvider }
+        _ = try Provider.validatedBaseURL(provider.baseURL.absoluteString)
         return provider
     }
 }

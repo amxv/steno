@@ -3,18 +3,30 @@ import Foundation
 public typealias ProviderTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
 public actor ProviderSessions {
-    private var sessions = [String: URLSession]()
+    private struct Cached {
+        let url: URL?
+        let key: String?
+        let session: URLSession
+    }
+    private var sessions = [String: Cached]()
     public init() {}
 
-    public func session(for providerID: String) -> URLSession {
-        if let session = sessions[providerID] { return session }
+    public func session(for providerID: String, baseURL: URL? = nil, apiKey: String? = nil) -> URLSession {
+        if let cached = sessions[providerID] {
+            if cached.url == baseURL && cached.key == apiKey { return cached.session }
+            cached.session.finishTasksAndInvalidate()
+        }
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         let session = URLSession(configuration: config)
-        sessions[providerID] = session
+        sessions[providerID] = Cached(url: baseURL, key: apiKey, session: session)
         return session
+    }
+
+    public func remove(providerID: String) {
+        sessions.removeValue(forKey: providerID)?.session.finishTasksAndInvalidate()
     }
 }
 
