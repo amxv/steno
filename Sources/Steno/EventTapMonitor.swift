@@ -5,7 +5,9 @@ import Synchronization
 
 /// Start/stop are main-actor operations. The port, source and recognizer belong to the tap thread.
 nonisolated final class EventTapMonitor: @unchecked Sendable {
-    private let binding: HotkeyBinding
+    private var binding: HotkeyBinding
+    private var capture: HotkeyCapture?
+    private var captureResult: (@MainActor @Sendable (HotkeyCapture.Result) -> Void)?
     private let diagnostics: Bool
     private let intent: @MainActor @Sendable (HotkeyIntent) -> Void
     private let active = Atomic(false)
@@ -30,6 +32,36 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
 
     var isEnabled: Bool { enabled.load(ordering: .acquiring) }
     func setDictationActive(_ value: Bool) { active.store(value, ordering: .releasing) }
+
+    @MainActor private func onTap(_ action: @escaping @Sendable () -> Void) {
+        guard running, let loop else { return }
+        CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue, action)
+        CFRunLoopWakeUp(loop)
+    }
+
+    @MainActor func setBinding(_ next: HotkeyBinding) {
+        onTap { [self] in
+            binding = next
+            recognizer = HotkeyGestureRecognizer(binding: next)
+        }
+    }
+
+    @MainActor func beginCapture(_ completion: @escaping @MainActor @Sendable (HotkeyCapture.Result) -> Void) {
+        onTap { [self] in
+            recognizer = HotkeyGestureRecognizer(binding: binding)
+            capture = HotkeyCapture()
+            captureResult = completion
+        }
+    }
+
+    @MainActor func cancelCapture() { onTap { [self] in finishCapture(.cancelled) } }
+
+    private func finishCapture(_ result: HotkeyCapture.Result) {
+        guard let completion = captureResult else { return }
+        capture = nil
+        captureResult = nil
+        DispatchQueue.main.async { completion(result) }
+    }
 
     @MainActor func start() {
         guard !running, AXIsProcessTrusted() else { return }
@@ -92,6 +124,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     }
 
     private func remove() {
+        finishCapture(.cancelled)
         if let source { CFRunLoopRemoveSource(loop, source, .defaultMode) }
         if let port { CFMachPortInvalidate(port) }
         source = nil
@@ -101,6 +134,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            finishCapture(.cancelled)
             log.notice("Event tap disabled, reason \(type.rawValue, privacy: .public)")
             recognizer = HotkeyGestureRecognizer(binding: binding)
             if let port {
@@ -122,6 +156,10 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
         let key = HotkeyEvent(kind, code: Int(event.getIntegerValueField(.keyboardEventKeycode)),
                               flags: event.flags.rawValue, time: Double(event.timestamp) / 1e9,
                               isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0, source: source)
+        if capture != nil {
+            if let result = capture?.handle(key) { finishCapture(result) }
+            return true
+        }
         let decision = recognizer.handle(key, active: active.load(ordering: .acquiring))
         if diagnostics {
             let safe = key.diagnostic

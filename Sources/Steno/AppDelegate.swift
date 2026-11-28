@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionsWindow: NSWindow?
     private var permissionTimer: Timer?
     private var eventTap: EventTapMonitor?
+    private let generalControls: GeneralSettingsControls
     private var toggleItem: NSMenuItem?
     private var retryItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     init(startupCheck: Bool, model: AppModel) throws {
         self.startupCheck = startupCheck
         self.model = model
+        generalControls = GeneralSettingsControls(app: model)
         dictation = try DictationController(model: model)
     }
 
@@ -104,18 +106,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 monitor.setDictationActive(dictation.session.state != .idle)
                 monitor.start()
                 eventTap = monitor
+                generalControls.monitor = monitor
             }
         } else {
+            generalControls.cancel()
             eventTap?.stop()
             eventTap = nil
         }
         permissions.tapUnavailable = permissions.status.accessibility && eventTap?.isEnabled != true
+        if settingsWindow?.isVisible == true { generalControls.refreshLogin() }
     }
 
     @objc private func openPermissions() {
         refreshPermissions()
         if permissionsWindow == nil {
-            let view = PermissionsView(permissions: permissions, binding: model.settings.hotkey)
+            let view = PermissionsView(permissions: permissions, app: model)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "steno Permissions"
             window.isReleasedWhenClosed = false
@@ -152,8 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSettings() {
+        generalControls.refreshLogin()
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: model, navigation: settingsNavigation)))
+            let view = SettingsView(app: model, navigation: settingsNavigation, controls: generalControls)
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.delegate = self
             window.title = "steno Settings"
             window.isReleasedWhenClosed = false
             window.setContentSize(NSSize(width: 560, height: 470))
@@ -185,4 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { refreshDictationMenu() }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    func windowDidResignKey(_ notification: Notification) { generalControls.cancel() }
+    func windowWillClose(_ notification: Notification) { generalControls.cancel() }
 }

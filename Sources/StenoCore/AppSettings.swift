@@ -87,6 +87,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var transcription = TranscriptionSettings()
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
+    public var launchAtLogin = false
 
     public init() {}
     public init(from decoder: Decoder) throws {
@@ -97,6 +98,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         transcription = try fields.decodeIfPresent(TranscriptionSettings.self, forKey: .transcription) ?? transcription
         cleanup = try fields.decodeIfPresent(CleanupSettings.self, forKey: .cleanup) ?? cleanup
         hotkey = try fields.decodeIfPresent(HotkeyBinding.self, forKey: .hotkey) ?? hotkey
+        launchAtLogin = try fields.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
     }
 
     public func provider(id: String) throws -> Provider {

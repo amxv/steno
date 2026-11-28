@@ -1,5 +1,6 @@
 import AppKit
 import Security
+import ServiceManagement
 import StenoCore
 
 func fail(_ message: String) -> Never {
@@ -55,6 +56,13 @@ do {
         let status = PermissionStatus()
         print("Accessibility: \(status.accessibility ? "granted" : "not granted")")
         print("Microphone: \(status.microphoneText)")
+        switch SMAppService.mainApp.status {
+        case .enabled: print("Launch at login: enabled")
+        case .notRegistered: print("Launch at login: not registered")
+        case .requiresApproval: print("Launch at login: requires approval")
+        case .notFound: print("Launch at login: service not found")
+        @unknown default: print("Launch at login: unknown")
+        }
         print("AppleFnUsageType: \(status.fnUsage.map(String.init) ?? "system default")")
         let probe = EventTapMonitor(binding: model.settings.hotkey)
         probe.start()

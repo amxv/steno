@@ -71,7 +71,7 @@ final class Permissions: ObservableObject {
 
 struct PermissionsView: View {
     @ObservedObject var permissions: Permissions
-    let binding: HotkeyBinding
+    @ObservedObject var app: AppModel
 
     var body: some View {
         Form {
@@ -86,7 +86,7 @@ struct PermissionsView: View {
                 Button("Relaunch steno") { permissions.relaunch() }
             }
             if let error = permissions.relaunchError { Text(error) }
-            if binding.key == .fn && permissions.status.fnUsage != 0 {
+            if app.settings.hotkey == .modifierTap(.fn) && permissions.status.fnUsage != 0 {
                 Text("To use fn for dictation alone, set “Press 🌐 key to” to “Do Nothing”. Otherwise macOS can trigger its own action too.")
                 Button("Open Keyboard Settings…") { Permissions.openSettings("com.apple.Keyboard-Settings.extension") }
             }

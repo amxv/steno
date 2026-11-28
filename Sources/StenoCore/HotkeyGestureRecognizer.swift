@@ -1,19 +1,5 @@
 import Foundation
 
-public struct HotkeyBinding: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case modifierTap }
-    public enum Key: String, Codable, Sendable { case fn }
-    public var kind: Kind = .modifierTap
-    public var key: Key = .fn
-
-    public init() {}
-    public init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        kind = try fields.decodeIfPresent(Kind.self, forKey: .kind) ?? .modifierTap
-        key = try fields.decodeIfPresent(Key.self, forKey: .key) ?? .fn
-    }
-}
-
 public struct HotkeyEvent: Sendable {
     public enum Kind: String, Sendable { case flagsChanged, keyDown, keyUp }
     // Shared with the paste adapter for CGEventField.eventSourceUserData.
@@ -69,17 +55,24 @@ public struct HotkeyGestureRecognizer {
     }
 
     public let binding: HotkeyBinding
-    private var fnDown = false
+    private var modifierDown = false
+    private var swallowingCombo = false
+    private let comboFlags: UInt64
     private var globeDown = false
+    var modifierIsHeld: Bool { modifierDown || globeDown }
     private var began: Double?
     private var swallowingEscape = false
 
-    public init(binding: HotkeyBinding = .init()) { self.binding = binding }
+    public init(binding: HotkeyBinding = .init()) {
+        self.binding = binding
+        if case .keyCombo(_, let mods) = binding { comboFlags = mods.reduce(0) { $0 | $1.flag } }
+        else { comboFlags = 0 }
+    }
 
     public mutating func handle(_ event: HotkeyEvent, active: Bool) -> Decision {
         guard event.source != HotkeyEvent.stenoSource else { return Decision() }
 
-        if event.code == 53 {
+        if event.code == 53 && (active || swallowingEscape) && !swallowingCombo {
             began = nil
             if event.kind == .keyDown {
                 if event.isRepeat { return Decision(swallow: swallowingEscape) }
@@ -91,24 +84,39 @@ public struct HotkeyGestureRecognizer {
                 return Decision(swallow: swallowingEscape)
             }
         }
-        guard !event.isRepeat else { return Decision() }
-
-        let wasDown = fnDown || globeDown
-        switch (binding.key, event.kind, event.code) {
-        case (.fn, .flagsChanged, 63):
-            let down = event.flags & HotkeyEvent.fnFlag != 0
-            guard down != fnDown else { return Decision() }
-            fnDown = down
-        case (.fn, .keyDown, 179): globeDown = true
-        case (.fn, .keyUp, 179): globeDown = false
-        default:
+        if case let .keyCombo(code, _) = binding {
+            guard event.code == code else { return Decision() }
+            switch event.kind {
+            case .keyDown:
+                if event.isRepeat { return Decision(swallow: swallowingCombo) }
+                // Secure Keyboard Entry can hide a release. A fresh press must
+                // qualify on its own, even if we never saw its predecessor end.
+                swallowingCombo = false
+                guard event.flags & HotkeyBinding.Modifier.mask == comboFlags else { return Decision() }
+                swallowingCombo = true
+                return Decision(intent: .toggle, swallow: true)
+            case .keyUp:
+                defer { swallowingCombo = false }
+                return Decision(swallow: swallowingCombo)
+            case .flagsChanged: return Decision()
+            }
+        }
+        guard case .modifierTap(let key) = binding, !event.isRepeat else { return Decision() }
+        let wasDown = modifierDown || globeDown
+        if event.kind == .flagsChanged && event.code == key.code {
+            let down = event.flags & key.flag != 0 && event.flags & key.leftFlag == 0
+            guard down != modifierDown else { return Decision() }
+            modifierDown = down
+        } else if key == .fn && event.code == 179 && event.kind != .flagsChanged {
+            globeDown = event.kind == .keyDown
+        } else {
             began = nil
             return Decision()
         }
-        let isDown = fnDown || globeDown
+        let isDown = modifierDown || globeDown
         if isDown && !wasDown {
-            // CGEventFlags shift, control, alternate and command (bits 17 through 20).
-            began = event.flags & 0x001E_0000 == 0 ? event.time : nil
+            let otherModifiers = (HotkeyBinding.Modifier.mask | HotkeyEvent.fnFlag) & ~key.flag
+            began = event.flags & otherModifiers == 0 ? event.time : nil
         }
         if wasDown && !isDown {
             defer { began = nil }

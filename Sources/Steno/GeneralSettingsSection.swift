@@ -1,0 +1,132 @@
+import AppKit
+import Carbon.HIToolbox
+import ServiceManagement
+import StenoCore
+import SwiftUI
+
+final class GeneralSettingsControls: ObservableObject {
+    weak var monitor: EventTapMonitor?
+    @Published private(set) var capturing = false
+    @Published private(set) var loginStatus = SMAppService.mainApp.status
+    @Published private(set) var message = ""
+    private var captureID = UUID()
+    private let app: AppModel
+
+    init(app: AppModel) { self.app = app }
+
+    func begin() {
+        guard let monitor, monitor.isEnabled else {
+            message = "Allow Accessibility in Permissions to record a hotkey."
+            return
+        }
+        message = ""
+        capturing = true
+        let id = UUID()
+        captureID = id
+        monitor.beginCapture { [weak self] result in
+            guard let self, id == captureID else { return }
+            capturing = false
+            switch result {
+            case .selected(let binding):
+                do {
+                    try app.save { $0.hotkey = binding }
+                    self.monitor?.setBinding(binding)
+                } catch { message = error.localizedDescription }
+            case .invalid: message = "Use fn, a right modifier, a modified key, or F13 through F20."
+            case .cancelled: break
+            }
+        }
+    }
+
+    func cancel() {
+        guard capturing else { return }
+        captureID = UUID()
+        capturing = false
+        monitor?.cancelCapture()
+    }
+
+    func refreshLogin() {
+        let status = SMAppService.mainApp.status
+        if status != loginStatus { loginStatus = status }
+    }
+
+    func setLogin(_ enabled: Bool) {
+        let service = SMAppService.mainApp
+        defer { refreshLogin() }
+        do {
+            if enabled, service.status != .enabled, service.status != .requiresApproval {
+                try service.register()
+            } else if !enabled, service.status != .notRegistered {
+                try service.unregister()
+            }
+            try app.save { $0.launchAtLogin = enabled }
+            message = ""
+        } catch { message = error.localizedDescription }
+    }
+}
+
+struct GeneralSettingsSection: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var controls: GeneralSettingsControls
+
+    var body: some View {
+        LabeledContent("Dictation hotkey") {
+            Text(HotkeyLabel.describe(app.settings.hotkey))
+            Button(controls.capturing ? "Cancel" : "Record…") {
+                if controls.capturing { controls.cancel() } else { controls.begin() }
+            }
+        }
+        if controls.capturing { Text("Press a shortcut, or press Escape to cancel.") }
+        Text("With Secure Keyboard Entry active, modifier taps still work. Key combinations require Secure Keyboard Entry to be off.")
+            .font(.caption).foregroundStyle(.secondary)
+        Toggle("Launch at login", isOn: Binding(get: { controls.loginStatus == .enabled }, set: { controls.setLogin($0) }))
+        if controls.loginStatus == .requiresApproval {
+            Text("Allow steno in Login Items to finish enabling launch at login.")
+            HStack {
+                Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                Button("Cancel Request") { controls.setLogin(false) }
+            }
+        }
+        if !controls.message.isEmpty { Text(controls.message) }
+    }
+}
+
+private enum HotkeyLabel {
+    static func describe(_ binding: HotkeyBinding) -> String {
+        switch binding {
+        case .modifierTap(let key):
+            switch key {
+            case .fn: return "fn"
+            case .rightCommand: return "Right Command"
+            case .rightOption: return "Right Option"
+            case .rightControl: return "Right Control"
+            case .rightShift: return "Right Shift"
+            }
+        case let .keyCombo(code, modifiers):
+            let symbols: [HotkeyBinding.Modifier: String] = [.control: "⌃", .option: "⌥", .shift: "⇧", .command: "⌘"]
+            return HotkeyBinding.Modifier.allCases.filter(modifiers.contains).compactMap { symbols[$0] }.joined() + keyLabel(code)
+        }
+    }
+
+    private static func keyLabel(_ code: Int) -> String {
+        if let number = HotkeyBinding.functionKeys[code] { return "F\(number)" }
+        let fixed = [36: "Return", 48: "Tab", 49: "Space", 51: "Delete", 53: "Esc", 117: "⌦",
+                     123: "←", 124: "→", 125: "↓", 126: "↑"]
+        if let name = fixed[code] { return name }
+        let fallback = "Key \(code)"
+        guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return fallback }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data) else { return fallback }
+        var deadKey: UInt32 = 0
+        var count = 0
+        var output = [UniChar](repeating: 0, count: 8)
+        let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+        let status = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDisplay), 0,
+                                    UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask),
+                                    &deadKey, output.count, &count, &output)
+        guard status == noErr, count > 0 else { return fallback }
+        let name = String(utf16CodeUnits: output, count: count)
+        return name.rangeOfCharacter(from: .controlCharacters) == nil ? name.uppercased() : fallback
+    }
+}
