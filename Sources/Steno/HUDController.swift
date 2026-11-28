@@ -3,7 +3,7 @@ import SwiftUI
 import StenoCore
 
 enum HUDState {
-    case recording(meter: SpeechMeter, elapsed: Double, keyRejected: Bool = false)
+    case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false)
     case working(String)
     case toast(String)
     case error(String)
@@ -14,19 +14,25 @@ struct HUDContent: View {
 
     var body: some View {
         switch state {
-        case let .recording(meter, elapsed, keyRejected):
-            HStack(spacing: 8) {
-                HStack(spacing: 2.5) {
-                    ForEach(meter.barHeights.indices, id: \.self) { i in
-                        Capsule().fill(.white).frame(width: 2.8, height: meter.barHeights[i])
-                    }
+        case let .recording(meter, elapsed, palette, keyRejected):
+            HStack(spacing: 6) {
+                RecordingOrb(meter: meter, palette: palette)
+                    .frame(width: RecordingOrbView.side, height: RecordingOrbView.side)
+                if keyRejected {
+                    Text("Transcription key rejected")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .padding(.trailing, 16)
                 }
-                .animation(.easeOut(duration: 0.08), value: meter.barHeights)
-                if keyRejected { Text("Transcription key rejected").foregroundStyle(.orange) }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            .background(.black, in: Capsule())
+            .padding(2)
+            .background {
+                // The indicator floats on its own; only the warning text needs a surface behind it.
+                if keyRejected {
+                    Capsule().fill(.regularMaterial)
+                        .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : "Recording")
             .accessibilityValue(Text("\(Int(elapsed)) seconds"))
@@ -50,6 +56,17 @@ struct HUDContent: View {
             .frame(minWidth: 120)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         }
+    }
+}
+
+private struct RecordingOrb: NSViewRepresentable {
+    let meter: SpeechMeter
+    let palette: RecordingPalette
+
+    func makeNSView(context: Context) -> RecordingOrbView { RecordingOrbView(frame: .zero) }
+
+    func updateNSView(_ view: RecordingOrbView, context: Context) {
+        view.update(meter: meter, palette: palette)
     }
 }
 
@@ -78,6 +95,8 @@ final class HUDController {
     func layoutPanel(_ state: HUDState, in visible: NSRect) -> NSPanel {
         let panel = self.panel ?? makePanel()
         let view = HUDContent(state: state)
+        // The window's shadow can't follow layers that animate, so the floating indicator casts its own.
+        if case .recording(_, _, _, false) = state { panel.hasShadow = false } else { panel.hasShadow = true }
         if let host {
             host.rootView = view
         } else {

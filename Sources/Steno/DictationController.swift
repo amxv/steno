@@ -19,6 +19,8 @@ final class DictationController {
     private let probe = RecordingProbe()
     private var pipeline: TranscriptionPipeline?
     private var keyRejected = false
+    /// The recording indicator's colors, picked afresh for every recording.
+    private var palette = RecordingPalette.random()
     private var timing: DictationTiming?
     private var rawTranscript = ""
     private var durationSeconds = 0.0
@@ -275,7 +277,7 @@ final class DictationController {
                     guard let self, self.generation == token, self.session.state == .recording else { return }
                     switch event {
                     case let .progress(meter, elapsed):
-                        self.hud.show(.recording(meter: meter, elapsed: elapsed, keyRejected: self.keyRejected))
+                        self.hud.show(.recording(meter: meter, elapsed: elapsed, palette: self.palette, keyRejected: self.keyRejected))
                     case .limitReached: self.send(.limitReached)
                     case .deviceChanged:
                         self.log.info("Input device changed; finishing captured audio")
@@ -284,7 +286,8 @@ final class DictationController {
                     }
                 }
             }
-            hud.show(.recording(meter: .quiet, elapsed: 0))
+            palette = .random(avoiding: palette)
+            hud.show(.recording(meter: .quiet, elapsed: 0, palette: palette))
             let pipeline = model.transcriptionPipeline
             self.pipeline = pipeline
             probe.begin(pipeline) { [weak self] in

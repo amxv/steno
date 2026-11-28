@@ -43,7 +43,7 @@ private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double
     }
 }
 
-@Test func stationaryBarsVaryWithFrequencyAtEqualVolumeAndCollapseInSilence() throws {
+@Test func meterBandsVaryWithFrequencyAtEqualVolumeAndCollapseInSilence() throws {
     let url = URL.temporaryDirectory.appending(path: "\(UUID()).m4a")
     defer { try? FileManager.default.removeItem(at: url) }
     let writer = try AudioFileWriter(url: url)
@@ -54,9 +54,10 @@ private func buffer(rate: Double, channels: AVAudioChannelCount, seconds: Double
     let low = try measure(375)
     let high = try measure(2320)
     #expect(abs(low.level - high.level) < 0.02)
-    #expect(low.barHeights[3] > high.barHeights[3] + 1)
-    #expect(high.barHeights[8] > low.barHeights[8] + 1)
-    #expect(try measure(0, loud: false).barHeights == SpeechMeter.quiet.barHeights)
+    #expect(low.bands[5] > high.bands[5] + 0.1)
+    #expect(high.bands[12] > low.bands[12] + 0.1)
+    #expect(low.bands.allSatisfy { (0...1).contains($0) })
+    #expect(try measure(0, loud: false).bands == SpeechMeter.quiet.bands)
     _ = try writer.finish()
 }
 
