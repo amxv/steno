@@ -16,7 +16,7 @@ See the [changelog](https://steno.ashray.xyz/changelog) for what's new in each r
 
 ## First dictation
 
-1. Open **Permissions…** from the menu bar and grant Microphone and Accessibility access.
+1. Open **Settings → Permissions** from the menu bar and grant Microphone and Accessibility access.
 2. Sign in to DeepInfra, create an API key and copy it when shown. [DeepInfra API keys](https://deepinfra.com/dash/keys)
 3. Open **Settings → Providers**, click **Edit…** next to DeepInfra, paste the key and click **Save**. Click **Test** in **Settings → Transcription** to transcribe the bundled sample. steno stores the key in your login Keychain.
 4. Cleanup runs on Claude by default. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys), then in **Settings → Providers** click **Edit…** next to Anthropic, paste it and click **Save**. Until you do, cleanup uses GLM 5.3 Flash on DeepInfra with your DeepInfra key.

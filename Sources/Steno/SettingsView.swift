@@ -3,12 +3,13 @@ import SwiftUI
 import StenoCore
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, transcription, cleanup, providers, dictionary, usage
+    case general, permissions, transcription, cleanup, providers, dictionary, usage
     var id: Self { self }
 
     var title: String {
         switch self {
         case .general: "General"
+        case .permissions: "Permissions"
         case .transcription: "Transcription"
         case .cleanup: "Cleanup"
         case .providers: "Providers"
@@ -20,6 +21,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape.fill"
+        case .permissions: "hand.raised.fill"
         case .transcription: "waveform"
         case .cleanup: "wand.and.sparkles"
         case .providers: "server.rack"
@@ -31,6 +33,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: .gray
+        case .permissions: .indigo
         case .transcription: .blue
         case .cleanup: .purple
         case .providers: .green
@@ -59,6 +62,7 @@ struct SettingsView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var controls: GeneralSettingsControls
+    let permissions: Permissions
     let usage: UsageRecorder
     let credits: ConsoleCreditsMonitor
 
@@ -87,6 +91,8 @@ struct SettingsView: View {
         switch navigation.tab {
         case .general:
             Form { GeneralSettingsSection(app: app, controls: controls) }.formStyle(.grouped)
+        case .permissions:
+            PermissionsView(permissions: permissions, app: app)
         case .transcription:
             Form {
                 TranscriptionSettingsSection(app: app)

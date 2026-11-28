@@ -69,6 +69,7 @@ final class Permissions: ObservableObject {
     }
 }
 
+/// The Permissions pane in Settings.
 struct PermissionsView: View {
     @ObservedObject var permissions: Permissions
     @ObservedObject var app: AppModel
@@ -92,6 +93,5 @@ struct PermissionsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 440, minHeight: 310)
     }
 }

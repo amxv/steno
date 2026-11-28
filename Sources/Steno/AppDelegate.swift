@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: AppModel
     private let dictation: DictationController
     private let permissions = Permissions()
-    private var permissionsWindow: NSWindow?
     private var permissionTimer: Timer?
     private var eventTap: EventTapMonitor?
     private let generalControls: GeneralSettingsControls
@@ -95,7 +94,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Recent", action: nil, keyEquivalent: "").submenu = history.menu
         menu.addItem(withTitle: "Add Word…", action: #selector(addWord), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Permissions…", action: #selector(openPermissions), keyEquivalent: "").target = self
         menu.addItem(withTitle: "steno \(stenoVersion)", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit steno", action: #selector(NSApplication.terminate(_:)),
@@ -148,19 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow?.isVisible == true { generalControls.refreshLogin() }
     }
 
-    @objc private func openPermissions() {
+    private func openPermissions() {
         refreshPermissions()
-        if permissionsWindow == nil {
-            let view = PermissionsView(permissions: permissions, app: model)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = "steno Permissions"
-            window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 460, height: 380))
-            window.center()
-            permissionsWindow = window
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        permissionsWindow?.makeKeyAndOrderFront(nil)
+        settingsNavigation.tab = .permissions
+        openSettings()
     }
 
     @objc private func toggleDictation() { dictation.toggle() }
@@ -199,7 +188,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         generalControls.refreshLogin()
         if settingsWindow == nil {
-            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls, usage: usage, credits: credits))
+            let window = SettingsWindow.make(SettingsView(app: model, navigation: settingsNavigation, controls: generalControls,
+                                                          permissions: permissions, usage: usage, credits: credits))
             window.delegate = self
             settingsWindow = window
         }

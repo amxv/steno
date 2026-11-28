@@ -11,13 +11,13 @@ category: Operations
 ~/.local/bin/steno.app/Contents/MacOS/steno --check
 ```
 
-The report includes signature type, Accessibility and Microphone status, fn system behavior, event-tap availability, login registration and whether each provider has a saved key. macOS can attribute a process launched from Terminal to its host. Use **Permissions…** in the normally launched app to see steno's own grants.
+The report includes signature type, Accessibility and Microphone status, fn system behavior, event-tap availability, login registration and whether each provider has a saved key. macOS can attribute a process launched from Terminal to its host. Use **Settings → Permissions** in the normally launched app to see steno's own grants.
 
-**Permissions stopped working after switching from a development build.** macOS uses the app's signature to identify it. Open **Permissions…** in the installed release, check Accessibility and Microphone, and relaunch if prompted.
+**Permissions stopped working after switching from a development build.** macOS uses the app's signature to identify it. Open **Settings → Permissions** in the installed release, check Accessibility and Microphone, and relaunch if prompted.
 
 ## Shortcut issues
 
-**fn opens emoji or changes input.** In System Settings → Keyboard, change **Press 🌐 key to** to **Do Nothing**. With fn bound, steno's Permissions window offers a Keyboard Settings shortcut when a system action is configured.
+**fn opens emoji or changes input.** In System Settings → Keyboard, change **Press 🌐 key to** to **Do Nothing**. With fn bound, **Settings → Permissions** offers a Keyboard Settings shortcut when a system action is configured.
 
 **A shortcut stops working in a password field.** Secure Keyboard Entry can hide ordinary key events, including Esc, from the event tap. Modifier-only shortcuts still receive flag changes. Use a right modifier or fn in General. On a keyboard that handles fn locally, choose a right modifier or a combination.
 
