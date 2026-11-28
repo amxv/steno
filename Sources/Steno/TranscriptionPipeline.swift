@@ -38,7 +38,7 @@ struct TranscriptionPipeline {
             apiKey: endpoint.key, model: model.model, language: settings.transcription.language)
         if let usage {
             let provider = endpoint.provider
-            await MainActor.run { usage.recordSpeech(model: model, provider: provider, seconds: seconds) }
+            await MainActor.run { usage.recordSpeech(model: model, provider: provider, seconds: seconds, transcript: text) }
         }
         return text
     }

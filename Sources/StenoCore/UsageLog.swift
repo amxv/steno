@@ -9,8 +9,9 @@ public struct UsageRecord: Codable, Sendable, Equatable {
     public var providerID: String
     public var providerKind: ProviderKind
     public var model: String
-    /// Speech: seconds of audio uploaded.
+    /// Speech: seconds of audio uploaded, and words in the transcript that came back.
     public var audioSeconds: Double?
+    public var words: Int?
     /// Cleanup: tokens the provider reported.
     public var inputTokens: Int?
     public var outputTokens: Int?
@@ -23,7 +24,7 @@ public struct UsageRecord: Codable, Sendable, Equatable {
     public var cacheReadTokens: Int?
 
     public init(date: Date = .now, task: Task, providerID: String, providerKind: ProviderKind, model: String,
-                audioSeconds: Double? = nil, inputTokens: Int? = nil, outputTokens: Int? = nil,
+                audioSeconds: Double? = nil, words: Int? = nil, inputTokens: Int? = nil, outputTokens: Int? = nil,
                 reportedCost: Double? = nil, fast: Bool? = nil, cacheWriteTokens: Int? = nil, cacheReadTokens: Int? = nil) {
         self.date = date
         self.task = task
@@ -31,6 +32,7 @@ public struct UsageRecord: Codable, Sendable, Equatable {
         self.providerKind = providerKind
         self.model = model
         self.audioSeconds = audioSeconds
+        self.words = words
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.reportedCost = reportedCost

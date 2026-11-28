@@ -30,6 +30,17 @@ public struct PriceBook: Codable, Sendable, Equatable {
         "claude-haiku-5-5": .init(inputPerMillion: 0.10, outputPerMillion: 0.50, cacheReadPerMillion: 0.01)
     ]
 
+    /// Prices from DeepInfra's model pages for models its `GET /models` list omits.
+    /// Nemotron 3.5 Transcribe: $0.002 per minute.
+    public static let deepInfraPublished: [String: Price] = [
+        "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B": .init(perAudioSecond: 0.002 / 60)
+    ]
+
+    /// The price for `model` on `providerID`: what the provider listed, else a published fallback.
+    public func price(providerID: String, model: String) -> Price? {
+        providers[providerID]?[model] ?? (providerID == Provider.deepInfra.id ? Self.deepInfraPublished[model] : nil)
+    }
+
     /// Reads `metadata.pricing` from a DeepInfra-style `GET /models` reply:
     /// `input_seconds` in dollars per audio second, `input_tokens` and
     /// `output_tokens` in dollars per million tokens.
@@ -64,7 +75,7 @@ public struct PriceBook: Codable, Sendable, Equatable {
     public func cost(_ record: UsageRecord) -> Double? {
         if let reported = record.reportedCost { return reported }
         let price = record.providerKind == .anthropic
-            ? Self.anthropic[record.model] : providers[record.providerID]?[record.model]
+            ? Self.anthropic[record.model] : price(providerID: record.providerID, model: record.model)
         guard let price else { return nil }
         switch record.task {
         case .speech:

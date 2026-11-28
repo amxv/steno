@@ -32,7 +32,7 @@ public enum ModelCatalog {
     }
 
     public static let transcription: [TranscriptionChoice] = [
-        .init(name: "Nemotron 3.5 Transcribe 30B", model: TranscriptionSettings.defaultModel, providerID: Provider.deepInfra.id),
+        .init(name: "Nemotron 3.5 Transcribe", model: TranscriptionSettings.defaultModel, providerID: Provider.deepInfra.id),
         .init(name: "Nemotron 3.5 ASR Streaming 0.6B", model: "nvidia/Nemotron-3.5-ASR-Streaming-Multilingual-0.6b",
               providerID: Provider.deepInfra.id),
         .init(name: "Qwen3 ASR 1.7B", model: "Qwen/Qwen3-ASR-1.7B", providerID: Provider.deepInfra.id),

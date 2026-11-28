@@ -7,15 +7,17 @@ import StenoCore
 final class UsageRecorder: ObservableObject {
     private let log: UsageLog
     private let pricesFile: URL
-    private var prices: PriceBook
     @Published private(set) var forecast: CostForecast?
+    /// Every record within retention and the prices, for model comparisons.
+    @Published private(set) var records: [UsageRecord] = []
+    @Published private(set) var prices = PriceBook()
     /// Fetches a provider's `GET /models` reply, for its published prices.
     var fetchModels: (@MainActor (String) async throws -> Data)?
 
     init(folder: URL) {
         log = UsageLog(file: folder.appending(path: "usage.jsonl"))
         pricesFile = folder.appending(path: "prices.json")
-        prices = (try? JSONDecoder().decode(PriceBook.self, from: Data(contentsOf: pricesFile))) ?? PriceBook()
+        if let saved = try? JSONDecoder().decode(PriceBook.self, from: Data(contentsOf: pricesFile)) { prices = saved }
     }
 
     func record(_ record: UsageRecord) {
@@ -23,9 +25,9 @@ final class UsageRecorder: ObservableObject {
         Task.detached(priority: .utility) { try? await log.append(record) }
     }
 
-    func recordSpeech(model: TranscriptionModel, provider: Provider, seconds: Double) {
+    func recordSpeech(model: TranscriptionModel, provider: Provider, seconds: Double, transcript: String) {
         record(UsageRecord(task: .speech, providerID: provider.id, providerKind: provider.kind, model: model.model,
-                           audioSeconds: seconds))
+                           audioSeconds: seconds, words: transcript.split(whereSeparator: \.isWhitespace).count))
     }
 
     func recordCleanup(_ usage: CleanupUsage, model: String, provider: Provider) {
@@ -48,7 +50,7 @@ final class UsageRecorder: ObservableObject {
             prices.fetchedAt[provider.id] = .now
             if let encoded = try? JSONEncoder().encode(prices) { try? encoded.write(to: pricesFile, options: .atomic) }
         }
-        let records = (try? await log.load()) ?? []
+        records = (try? await log.load()) ?? []
         forecast = CostForecast(records: records, prices: prices)
     }
 

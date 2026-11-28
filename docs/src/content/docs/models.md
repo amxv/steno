@@ -13,7 +13,7 @@ category: Guides
 | Fallback transcription | `openai/whisper-large-v3-turbo` | Races a slow or failing primary when enabled. |
 | Cleanup | `claude-sonnet-5-5` on Anthropic | Edits the dictionary-corrected transcript for the destination app. Without an Anthropic key, `zai-org/GLM-5.3-Flash` on DeepInfra. |
 
-**Settings → Transcription** lists these DeepInfra models, one click each: Nemotron 3.5 Transcribe 30B (default), Nemotron 3.5 ASR Streaming 0.6B, Qwen3 ASR 1.7B and 0.6B, and Whisper Large v3 and v3 Turbo. **Custom…** takes any provider and model ID.
+**Settings → Transcription** lists these DeepInfra models, one click each: Nemotron 3.5 Transcribe (default), Nemotron 3.5 ASR Streaming 0.6B, Qwen3 ASR 1.7B and 0.6B, and Whisper Large v3 and v3 Turbo. **Custom…** takes any provider and model ID.
 
 Installs that still had the earlier default, `Qwen/Qwen3-ASR-1.7B`, move to the new transcription default when they update. A model you picked yourself is kept, and Qwen stays in the model menu.
 
@@ -33,6 +33,8 @@ Claude models run at low effort with the lightest thinking each model allows: ad
 ## Usage and cost
 
 **Settings → Usage** predicts the monthly cost of DeepInfra speech-to-text, DeepInfra cleanup and Anthropic cleanup separately, with a chart of daily spending. It scales the spending of the last 7 days to 30 days, or of the time since steno started counting when that is shorter, and says which period it used. Speech is priced from the audio uploaded, including the short connection check at the start of each recording, at the prices DeepInfra publishes. DeepInfra cleanup uses the cost DeepInfra reports for each request. Anthropic cleanup uses Anthropic's published token prices, including prompt cache writes and reads and the fast mode premium. The figures are estimates; your provider's billing page is authoritative.
+
+**What other models would cost** reprices your own usage from the same period on every model in the menus. Switch between **Speech-to-text**, which uses your minutes of audio at each model's per-second price, and **Cleanup**, which uses your cleanup tokens at each model's token prices, including Anthropic's prompt cache and the fast mode premium. Your current model is highlighted. Other models count tokens differently and some think before replying, so figures for models you haven't used are estimates.
 
 ## Add or change a provider
 

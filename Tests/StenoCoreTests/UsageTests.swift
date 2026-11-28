@@ -73,3 +73,55 @@ private var prices: PriceBook {
     let text = try String(contentsOf: log.file, encoding: .utf8)
     #expect(text.split(separator: "\n").count == 2 && !text.contains("transcript"))
 }
+
+@Test func comparisonPricesTheSameUsageOnEveryModel() throws {
+    var book = PriceBook()
+    book.providers["deepinfra"] = ["zai-org/GLM-5.3-Flash": .init(inputPerMillion: 0.15, outputPerMillion: 0.5),
+                                   "Qwen/Qwen3-ASR-0.6B": .init(perAudioSecond: 3.33e-06)]
+    // One hour of use: two speech requests and two cleanups 10 minutes apart on Sonnet.
+    let records = [
+        UsageRecord(date: now.addingTimeInterval(-3600), task: .speech, providerID: "deepinfra", providerKind: .openAI,
+                    model: "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B", audioSeconds: 30, words: 60),
+        UsageRecord(date: now.addingTimeInterval(-3000), task: .speech, providerID: "deepinfra", providerKind: .openAI,
+                    model: "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B", audioSeconds: 30, words: 40),
+        UsageRecord(date: now.addingTimeInterval(-3600), task: .cleanup, providerID: "anthropic", providerKind: .anthropic,
+                    model: "claude-sonnet-5-5", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000),
+        UsageRecord(date: now.addingTimeInterval(-3000), task: .cleanup, providerID: "anthropic", providerKind: .anthropic,
+                    model: "claude-sonnet-5-5", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000)
+    ]
+    let sonnet = try #require(ModelCatalog.cleanup(id: "claude-sonnet-5-5")).applied(to: CleanupSettings())
+    let comparison = try #require(ModelComparison(records: records, prices: book, transcription: TranscriptionSettings().primary,
+                                                  cleanup: sonnet, now: now))
+    let profile = comparison.profile
+    #expect(profile.speechRequests == 2 && profile.audioSeconds == 60 && profile.words == 100)
+    #expect(profile.cleanupRequests == 2 && profile.inputTokens == 4600 && profile.outputTokens == 200)
+    #expect(profile.cacheSessions == 2 && profile.cachedPrefixTokens == 2000)
+    let month = CostForecast.month / 3600
+    func monthly(_ list: [ModelComparison.Estimate], _ id: String) -> Double? { list.first { $0.id == id }?.monthly ?? nil }
+    // Nemotron Transcribe uses DeepInfra's published $0.002 a minute.
+    #expect(abs((monthly(comparison.speech, TranscriptionSettings.defaultModel) ?? 0) - 0.002 * month) < 1e-9)
+    #expect(comparison.speech.first { $0.current }?.id == TranscriptionSettings.defaultModel)
+    // The current model's estimate matches what was actually spent.
+    let spent = records.filter { $0.task == .cleanup }.compactMap { PriceBook().cost($0) }.reduce(0, +)
+    #expect(abs((monthly(comparison.cleanup, "claude-sonnet-5-5") ?? 0) - spent * month) < 1e-9)
+    // Fast mode doubles Opus; GLM uses its token prices on the same tokens.
+    let opus = try #require(monthly(comparison.cleanup, "claude-opus-5-5"))
+    #expect(abs((monthly(comparison.cleanup, "claude-opus-5-5-fast") ?? 0) - opus * 2) < 1e-9)
+    #expect(abs((monthly(comparison.cleanup, "glm-5.3-flash") ?? 0) - (4600 * 0.15 + 200 * 0.5) / 1e6 * month) < 1e-12)
+    // Unpriced models sort last, cheapest first otherwise.
+    let prices = comparison.cleanup.map(\.monthly)
+    let known = prices.compactMap(\.self)
+    #expect(known == known.sorted() && prices.suffix(prices.count - known.count).allSatisfy { $0 == nil })
+    #expect(ModelComparison(records: [], prices: book, transcription: TranscriptionSettings().primary, cleanup: sonnet) == nil)
+}
+
+@Test func comparisonCountsCacheSessionsFromGapsWithoutAnthropicData() throws {
+    let times = [0.0, 60, 120, 900, 960]
+    let records = times.map {
+        UsageRecord(date: now.addingTimeInterval(-3600 + $0), task: .cleanup, providerID: "deepinfra", providerKind: .openAI,
+                    model: "zai-org/GLM-5.3-Flash", inputTokens: 2300, outputTokens: 100)
+    }
+    let comparison = try #require(ModelComparison(records: records, prices: PriceBook(), transcription: TranscriptionSettings().primary,
+                                                  cleanup: CleanupSettings(), now: now))
+    #expect(comparison.profile.cacheSessions == 2 && comparison.profile.cachedPrefixTokens == ModelComparison.defaultPrefixTokens)
+}
