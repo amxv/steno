@@ -8,6 +8,7 @@ import "../styles/landing.css";
 
 const title = "steno | Menu bar dictation for macOS";
 const description = "Tap fn to dictate into the app where you’re writing. Set your own vocabulary, choose a transcription provider and paste the finished text at your cursor.";
+const installCommand = "curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash";
 const features = [
   {
     title: "Dictate across apps",
@@ -64,8 +65,12 @@ const features = [
           <p class="label"><span class="indicator" aria-hidden="true"></span>Menu bar dictation for macOS</p>
           <h1 id="headline">Your voice,<br /><em>at the cursor.</em></h1>
           <p class="lede">Tap <kbd>fn</kbd>, speak, then tap again. steno turns your words into text and pastes them right where you’re writing.</p>
-          <a class="action" href="/docs/quickstart">Install steno <span aria-hidden="true">→</span></a>
-          <p class="requirements">Apple silicon · macOS 26+</p>
+          <div class="install">
+            <code id="install-command">{installCommand}</code>
+            <button type="button" class="copy" data-copy={installCommand} aria-label="Copy install command">Copy</button>
+          </div>
+          <p class="requirements">Apple silicon · macOS 26+ · Updates install automatically</p>
+          <a class="action" href="/docs/quickstart">Setup guide <span aria-hidden="true">→</span></a>
         </div>
         <DictationSample />
       </section>
@@ -88,5 +93,14 @@ const features = [
       <a class="wordmark" href="/" aria-label="steno home">steno</a>
       <a href="/docs/privacy">Privacy and storage <span aria-hidden="true">→</span></a>
     </footer>
+    <script>
+      for (const button of document.querySelectorAll<HTMLButtonElement>("button.copy")) {
+        button.addEventListener("click", async () => {
+          await navigator.clipboard.writeText(button.dataset.copy ?? "");
+          button.textContent = "Copied";
+          setTimeout(() => { button.textContent = "Copy"; }, 1600);
+        });
+      }
+    </script>
   </body>
 </html>

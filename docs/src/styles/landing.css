@@ -81,6 +81,33 @@ kbd { border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px var(-
 }
 .action:hover { background: #423c32; color: white; }
 .requirements { margin: .8rem 0 0; font: .75rem/1.5 var(--mono); color: var(--muted); }
+.install {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  max-width: 100%;
+  padding: .7rem .7rem .7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffdf8;
+}
+.install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: .84rem/1.5 var(--mono); color: var(--ink); }
+.install code::before { content: "$ "; color: var(--muted); }
+.copy {
+  flex: none;
+  padding: .38rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 550;
+  line-height: 1;
+  cursor: pointer;
+}
+.copy:hover { border-color: var(--ink); }
+.requirements + .action { margin-top: 1.4rem; }
 .features {
   display: grid;
   grid-template-columns: 1fr 1.45fr;
