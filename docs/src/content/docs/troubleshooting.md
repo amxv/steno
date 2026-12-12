@@ -29,6 +29,8 @@ It reports the signature, Accessibility, Microphone and Screen Recording, the fn
 
 ## Pasting
 
+**System audio is missing.** Turn on **Include system audio** in Settings → General. In System Settings → Privacy & Security → Screen & System Audio Recording, allow system audio for steno and relaunch it. Test with a spoken clip playing over headphones.
+
 **The text didn't appear.** Copy the text from **Recent**. By default you can also press Command-V directly. With **Copy audio path after dictation** on, Command-V pastes the path to the recording instead. To see how steno judges a field, run this and click the field within three seconds:
 
 ```sh

@@ -21,7 +21,8 @@ public struct DictationSession {
         case idle, preparing, recording, stopping, saving, transcribing, cleaning, delivering
     }
     public enum Event {
-        case toggle, toggleAudio, saved(copied: Bool), ready, cancel, retry, limitReached, deviceChanged
+        /// `copied` is nil when the path went to the `steno record` command instead of the clipboard.
+        case toggle, toggleAudio, saved(copied: Bool?), ready, cancel, retry, limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
         case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
         case delivered(pastePosted: Bool, audio: DictationClipboard.Result? = nil), failure(String)
@@ -73,7 +74,11 @@ public struct DictationSession {
         case (.saving, .saved(let copied)):
             recordingForRetry = nil
             state = .idle
-            return [.reset, copied ? .toast("Audio path copied") : .error("Saved in ~/Music/steno. Could not copy the path.")]
+            switch copied {
+            case nil: return [.reset, .toast("Audio saved")]
+            case true?: return [.reset, .toast("Audio path copied")]
+            case false?: return [.reset, .error("Saved in ~/Music/steno. Could not copy the path.")]
+            }
         case (.transcribing, .transcribed(let text, let cleanupEnabled)):
             recordingForRetry = nil
             guard !text.isEmpty else { state = .idle; return [.reset, .toast("Didn't catch that")] }

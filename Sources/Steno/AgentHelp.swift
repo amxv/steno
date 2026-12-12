@@ -21,6 +21,9 @@ nonisolated enum AgentHelp {
       dictionary              spellings and their sound-alikes: list, add, remove
       models                  transcription and cleanup model IDs
 
+    Record audio
+      record                  record an M4A with the running app and print its path
+
     Account and setup
       credits                 Claude API balance: show, connect, disconnect
       --check                 permissions, signature, hotkey and saved keys
@@ -140,6 +143,36 @@ nonisolated enum AgentHelp {
         Examples:
           steno dictionary add "Wispr Flow" --sounds-like "whisper flow"
           steno dictionary remove "Wispr Flow" --sounds-like "whisper flow"
+        """,
+        "record": """
+        steno record --seconds <n> [--json]
+        steno record start [--json]
+        steno record status [<id>] [--json]
+        steno record stop [<id>] [--json]
+        steno record cancel [<id>] [--json]
+
+        Records with the running steno app, which must be open, and saves an M4A in ~/Music/steno.
+        It uses steno's microphone permission and audio settings, shows the recording indicator, and
+        mixes in audio from other apps when Settings > General > Include system audio is on. Nothing
+        is transcribed, and the clipboard is left alone. A recording keeps its pauses and stops at
+        20 minutes.
+
+          --seconds   records for n seconds (1 to 1199), then prints the saved file's path
+          start       starts an open-ended recording and prints its id
+          status      whether a recording is running and for how long; with an id, also the
+                      outcome of the last command recording
+          stop        stops the recording, saves it and prints its path
+          cancel      discards the recording
+
+        Only one recording runs at a time. steno refuses to start while the user is dictating or
+        recording, or has a recording waiting for Retry. A recording you started this way keeps
+        running if the command is interrupted; stop or cancel it. The user can stop it too, with
+        the audio shortcut or Esc. Exits 1 when the recording fails or is cancelled by the user.
+
+        Examples:
+          steno record --seconds 30
+          steno record start --json
+          steno record stop --json   # {"audioPath": "...", "durationSeconds": 41.2, "state": "saved", ...}
         """,
         "models": """
         steno models [--json]

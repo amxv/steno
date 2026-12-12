@@ -1,9 +1,10 @@
 import AppKit
 import AVFoundation
+import OSLog
 import StenoCore
 import SwiftUI
 
-let stenoVersion = "0.4.0"
+let stenoVersion = "0.4.1"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var history: HistoryMenu?
     private var supportWatcher: SupportFolderWatcher?
     private var captureRetention: Timer?
+    private var recordingServer: RecordingServer?
     private let usage: UsageRecorder
     private let credits: ConsoleCreditsMonitor
     private var creditsMenu: ConsoleCreditsMenu?
@@ -65,6 +67,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         generalControls.restoreLogin()
+        do {
+            recordingServer = try RecordingServer { [weak self] command, reply in
+                guard let self else { return reply(.failure("steno is quitting.")) }
+                dictation.handle(command, reply: reply)
+            }
+        } catch {
+            Logger(subsystem: "com.amxv.steno", category: "record").error("steno record is unavailable: \(error.localizedDescription, privacy: .public)")
+        }
         supportWatcher = SupportFolderWatcher(model: model)
         Task { [usage, model] in await usage.refresh(providers: model.settings.providers) }
         // Developer captures expire after 12 hours, whether or not capture is still on.
@@ -119,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         permissionTimer?.invalidate()
         captureRetention?.invalidate()
+        recordingServer?.stop()
         supportWatcher?.stop()
         credits.stop()
         eventTap?.stop()

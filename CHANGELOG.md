@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/amxv/steno/releases/tag/v0.4.1) - 2026-12-13
+
+### Added
+
+- Turn on **Include system audio** in Settings → General to mix audio from other apps with your microphone. steno balances the two as volumes change and keeps overlaps from clipping. Dictation transcribes the mix; Hyper-A saves it locally. It is off by default, and macOS asks for permission the first time.
+- `steno record` lets agents and scripts record through the running app and get the saved M4A's path: `steno record --seconds 30`, or `record start`, `status`, `stop` and `cancel`. The recording indicator shows the whole time, and your audio shortcut or Esc stops it. It never interrupts your own dictation and leaves the clipboard alone.
+
 ## [0.4.0](https://github.com/amxv/steno/releases/tag/v0.4.0) - 2026-12-13
 
 ### Added

@@ -38,4 +38,16 @@ echo "some raw text" | steno cleanup --app Slack --style markdown
 steno screen-context --app Dia --image /tmp/dia.jpg  # what cleanup sees in a window
 ```
 
+## Let an agent record audio
+
+An agent can record through the running app and get the file's path, for example to capture a short message, or what's playing when **Include system audio** is on:
+
+```sh
+steno record --seconds 30     # prints ~/Music/steno/steno-<time>.m4a
+steno record start            # open-ended; then
+steno record stop             # saves and prints the path
+```
+
+You see the recording indicator the whole time and can stop it with your audio shortcut or discard it with Esc. steno won't start an agent's recording while you're dictating.
+
 Every command and option is in the [command line reference](/docs/command-line). Agents working on steno's own code should read `AGENTS.md` in the repository.

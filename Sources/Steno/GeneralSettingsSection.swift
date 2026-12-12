@@ -54,9 +54,9 @@ final class GeneralSettingsControls: ObservableObject {
         monitor?.cancelCapture()
     }
 
-    func setCopyDictationAudioPath(_ enabled: Bool) {
+    func setRecordingOption(_ key: WritableKeyPath<AppSettings, Bool>, _ enabled: Bool) {
         do {
-            try app.save { $0.copyDictationAudioPath = enabled }
+            try app.save { $0[keyPath: key] = enabled }
             message = ""
         } catch { message = error.localizedDescription }
     }
@@ -113,9 +113,13 @@ struct GeneralSettingsSection: View {
         Section {
             shortcut(.dictation, "Dictation shortcut", "Tap to start recording, then tap again to paste.", app.settings.hotkey)
             shortcut(.audio, "Audio shortcut", "Tap to record, then tap again to save in ~/Music/steno and copy the path.", app.settings.audioHotkey)
-            Toggle(isOn: Binding(get: { app.settings.copyDictationAudioPath }, set: { controls.setCopyDictationAudioPath($0) })) {
+            Toggle(isOn: Binding(get: { app.settings.copyDictationAudioPath }, set: { controls.setRecordingOption(\.copyDictationAudioPath, $0) })) {
                 Text("Copy audio path after dictation")
                 Text("Paste the transcript, save each recording in ~/Music/steno and leave the file path on the clipboard.")
+            }
+            Toggle(isOn: Binding(get: { app.settings.includeSystemAudio }, set: { controls.setRecordingOption(\.includeSystemAudio, $0) })) {
+                Text("Include system audio")
+                Text("Record your mic and sound from all apps. Playback stays on. Dictation sends both to your transcription provider. Audio messages stay local.")
             }
             if !controls.message.isEmpty { SettingsMessage(controls.message) }
         } header: {

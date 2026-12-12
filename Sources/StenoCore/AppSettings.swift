@@ -110,6 +110,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
     public var audioHotkey = HotkeyBinding.keyCombo(keyCode: 0, modifiers: [.control, .option, .shift, .command])
+    public var includeSystemAudio = false
     public var copyDictationAudioPath = false
     public var launchAtLogin = false
     /// The Claude Console organization whose API balance is shown; nil shows the one holding the most.
@@ -129,6 +130,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             audioHotkey = .keyCombo(keyCode: 0, modifiers: [.control, .option, .shift])
             if audioHotkey == hotkey { audioHotkey = AppSettings().audioHotkey }
         }
+        includeSystemAudio = try fields.decodeIfPresent(Bool.self, forKey: .includeSystemAudio) ?? false
         copyDictationAudioPath = try fields.decodeIfPresent(Bool.self, forKey: .copyDictationAudioPath) ?? false
         launchAtLogin = try fields.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         creditsOrganizationID = try fields.decodeIfPresent(String.self, forKey: .creditsOrganizationID)

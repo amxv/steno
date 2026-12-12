@@ -24,7 +24,7 @@ enum AgentCommands {
 
     /// Runs `args` when it names an agent command. Returns false for any other command.
     static func run(_ args: [String]) async throws -> Bool {
-        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "instructions", "models", "screen-context"].contains(group)
+        guard let group = args.first, ["captures", "cleanup", "credits", "dictionary", "instructions", "models", "record", "screen-context"].contains(group)
         else { return false }
         if args.contains("--help") || args.contains("-h") {
             print(AgentHelp.text(for: group) ?? AgentHelp.overview)
@@ -121,6 +121,8 @@ enum AgentCommands {
             try await screenContext(options)
         case ("credits", _):
             try await credits(options)
+        case ("record", _):
+            try record(options)
         default: throw Failure.usage
         }
     }

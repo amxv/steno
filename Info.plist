@@ -11,6 +11,8 @@
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>steno uses the microphone to transcribe dictation you start.</string>
+    <string>steno uses the microphone for dictation and audio messages you start.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>steno mixes audio from other apps with your microphone for recordings you start. Dictation sends the mix to your transcription provider.</string>
 </dict>
 </plist>

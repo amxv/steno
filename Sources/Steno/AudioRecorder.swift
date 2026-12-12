@@ -73,6 +73,7 @@ final class AudioRecorder {
     private let engine = AVAudioEngine()
     private let outputMute = RecordingOutputMute()
     private var sink: CaptureSink?
+    private var systemAudio: SystemAudioCapture?
     private var installedTap = false
     private var configurationObserver: NSObjectProtocol?
     private var inputListener: AudioObjectPropertyListenerBlock?
@@ -80,30 +81,41 @@ final class AudioRecorder {
                                                           mScope: kAudioObjectPropertyScopeGlobal,
                                                           mElement: kAudioObjectPropertyElementMain)
 
-    func start(file: URL, originalFile: URL? = nil, audioOnly: Bool, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.unsupportedFormat }
+    func start(file: URL, originalFile: URL? = nil, audioOnly: Bool, includeSystemAudio: Bool,
+               toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
         let writer = try AudioFileWriter(url: file, originalURL: originalFile, audioOnly: audioOnly)
         let sink = CaptureSink(writer: writer, toggleTime: toggleTime, emit: emit)
         self.sink = sink
-        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, time in
-            sink.receive(buffer, at: time)
-        }
-        installedTap = true
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-        ) { @Sendable _ in emit(.deviceChanged) }
         let listener: AudioObjectPropertyListenerBlock = { @Sendable _, _ in emit(.deviceChanged) }
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &inputAddress, .main, listener) == noErr {
             inputListener = listener
         }
         do {
-            outputMute.start()
-            try engine.start()
+            if includeSystemAudio {
+                let capture = SystemAudioCapture()
+                systemAudio = capture
+                try capture.start(receive: { sink.receive($0, at: $1) }, emit: emit)
+            } else {
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.unsupportedFormat }
+                input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, time in
+                    sink.receive(buffer, at: time)
+                }
+                installedTap = true
+                configurationObserver = NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+                ) { @Sendable _ in emit(.deviceChanged) }
+                outputMute.start()
+                try engine.start()
+            }
             audioLog.info("Recorder started")
         } catch {
             _ = try? stop()
+            if includeSystemAudio {
+                audioLog.error("System audio unavailable: \(error.localizedDescription, privacy: .public)")
+                throw SystemAudioCapture.Unavailable()
+            }
             throw error
         }
     }
@@ -117,6 +129,8 @@ final class AudioRecorder {
             NotificationCenter.default.removeObserver(configurationObserver)
             self.configurationObserver = nil
         }
+        systemAudio?.stop()
+        systemAudio = nil
         engine.stop()
         outputMute.stop()
         if installedTap { engine.inputNode.removeTap(onBus: 0); installedTap = false }

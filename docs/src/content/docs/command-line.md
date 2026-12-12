@@ -52,6 +52,20 @@ Captures exist only while developer capture is on; see [Files, settings and capt
 
 `append`, `remove` and `set` read the text from stdin when it isn't an argument. Edits take a lock shared with the app, which uses them from the next dictation.
 
+## Recording audio
+
+`steno record` asks the running app to record and save an M4A in `~/Music/steno`, the same file the audio shortcut saves, and prints its path. steno must be open. The recording uses steno's microphone permission, shows the recording indicator and includes audio from other apps when **Include system audio** is on. Nothing is transcribed, and the clipboard is left alone.
+
+| Command | Does |
+| --- | --- |
+| `steno record --seconds <n> [--json]` | Records for 1 to 1199 seconds, then prints the saved file's path. |
+| `steno record start [--json]` | Starts an open-ended recording and prints its id. |
+| `steno record status [<id>] [--json]` | Whether a recording is running and for how long. With an id, also the outcome of the last one. |
+| `steno record stop [<id>] [--json]` | Stops, saves and prints the path. |
+| `steno record cancel [<id>] [--json]` | Discards the recording. |
+
+One recording runs at a time, up to 20 minutes. steno refuses to start while you are dictating or recording, or while a recording waits for Retry. If the command is interrupted the recording keeps going until `stop`, `cancel`, the audio shortcut or Esc ends it. The command exits 1 when the recording fails or you cancel it.
+
 ## Account and diagnostics
 
 | Command | Does |

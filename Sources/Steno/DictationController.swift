@@ -9,6 +9,8 @@ final class DictationController {
     private let directory = URL.temporaryDirectory.appending(path: "steno-recordings", directoryHint: .isDirectory)
     private let log = Logger(subsystem: "com.amxv.steno", category: "dictation")
     private(set) var session = DictationSession()
+    /// The recording a `steno record` command started, if any.
+    private let control = RecordingControl()
     private var generation = UUID()
     private var toggleTime: UInt64 = 0
     private var task: Task<Void, Never>?
@@ -52,6 +54,12 @@ final class DictationController {
 
     func cancel() { send(.cancel) }
 
+    /// A `steno record` command from `RecordingServer`. Its recordings save without touching the clipboard.
+    func handle(_ command: RecordingCommand, reply: @escaping RecordingControl.Reply) {
+        control.handle(command, session: session, includeSystemAudio: model.settings.includeSystemAudio,
+                       toggle: { toggle(audioOnly: true) }, cancel: { cancel() }, reply: reply)
+    }
+
     func retry() {
         guard session.state == .idle, session.recordingForRetry != nil else { return }
         timing = DictationTiming()
@@ -74,7 +82,10 @@ final class DictationController {
 
     private func send(_ event: DictationSession.Event) {
         let previous = session.state
-        if case .failure = event { timing?.delivery = "failed" }
+        if case .failure(let message) = event {
+            timing?.delivery = "failed"
+            control.failed(message)
+        }
         let effects = session.handle(event)
         if previous != session.state {
             log.info("Session \(previous.rawValue, privacy: .public) -> \(self.session.state.rawValue, privacy: .public)")
@@ -94,7 +105,8 @@ final class DictationController {
             timing = DictationTiming()
             copyAudioPath = model.settings.copyDictationAudioPath
             startRecorder()
-            if !session.audioOnly { startScreenContext() }
+            if session.state == .recording, !session.audioOnly { startScreenContext() }
+            if session.state == .recording { control.didStart { [weak self] in self?.toggle(audioOnly: true) } }
         case .stopRecording:
             let app = NSWorkspace.shared.frontmostApplication
             target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
@@ -113,6 +125,12 @@ final class DictationController {
                     let file = try await AudioExport.save(audio)
                     guard token == generation else {
                         try? FileManager.default.removeItem(at: file)
+                        return
+                    }
+                    if control.active {
+                        control.saved(file, duration: audio.duration)
+                        timing?.delivery = "audio_command"
+                        send(.saved(copied: nil))
                         return
                     }
                     NSPasteboard.general.clearContents()
@@ -194,6 +212,7 @@ final class DictationController {
             let token = generation
             task = Task { await deliver(text, token: token) }
         case .reset:
+            control.failed("The recording was cancelled or ended before it was saved.")
             generation = UUID()
             task?.cancel()
             task = nil
@@ -319,6 +338,7 @@ final class DictationController {
     private func startRecorder() {
         let name = UUID().uuidString
         let file = directory.appending(path: "\(name).m4a")
+        let systemAudio = model.settings.includeSystemAudio
         let original = !session.audioOnly && DeveloperCapture.isEnabled() ? directory.appending(path: "\(name)-original.m4a") : nil
         let token = generation
         currentFile = file
@@ -326,12 +346,13 @@ final class DictationController {
         let recorder = AudioRecorder()
         self.recorder = recorder
         do {
-            try recorder.start(file: file, originalFile: original, audioOnly: session.audioOnly, toggleTime: toggleTime) { [weak self] event in
+            try recorder.start(file: file, originalFile: original, audioOnly: session.audioOnly,
+                               includeSystemAudio: systemAudio, toggleTime: toggleTime) { [weak self] event in
                 Task { @MainActor in
                     guard let self, self.generation == token, self.session.state == .recording else { return }
                     switch event {
                     case let .progress(meter, elapsed):
-                        self.hud.show(.recording(meter: meter, elapsed: elapsed, palette: self.palette, keyRejected: self.keyRejected, audioOnly: self.session.audioOnly))
+                        self.hud.show(.recording(meter: meter, elapsed: elapsed, palette: self.palette, keyRejected: self.keyRejected, audioOnly: self.session.audioOnly, systemAudio: systemAudio))
                     case .limitReached: self.send(.limitReached)
                     case .deviceChanged:
                         self.log.info("Input device changed; finishing captured audio")
@@ -341,7 +362,7 @@ final class DictationController {
                 }
             }
             palette = .random(avoiding: palette)
-            hud.show(.recording(meter: .quiet, elapsed: 0, palette: palette, audioOnly: session.audioOnly))
+            hud.show(.recording(meter: .quiet, elapsed: 0, palette: palette, audioOnly: session.audioOnly, systemAudio: systemAudio))
             guard !session.audioOnly else { return }
             let pipeline = model.transcriptionPipeline
             self.pipeline = pipeline

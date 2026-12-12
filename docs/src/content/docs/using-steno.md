@@ -11,10 +11,16 @@ Tap **fn** on its own to start, speak, and tap it again to finish. Pressing fn t
 
 - **An indicator floats at the bottom of the screen** while you record: a circle in a new color each time, with a ring that rises with your voice and rests when you pause.
 - **Pauses are fine.** Stop to think as long as you like; long silences are shortened before upload, so they cost nothing.
-- **Sound is muted** while you record and comes back the moment you stop.
+- **Sound is muted** during mic-only recordings and comes back the moment you stop.
 - **Esc cancels**, during recording or while steno is still working. A tap shorter than a third of a second is ignored.
 
 You can also start and stop from the waveform menu.
+
+## Record your mic and system audio
+
+Turn on **Settings → General → Include system audio** to record sound from other apps along with your voice. Allow system audio recording when macOS asks. The indicator shows **Mic + System**. Playback stays audible, and steno adjusts the two levels independently as you speak. Headphones help keep the microphone from picking up the speakers a second time.
+
+This applies to both shortcuts. **fn** sends the combined recording for transcription. **Hyper-A** saves it locally. Turn the setting off to go back to microphone-only recording.
 
 ## Save an audio message
 

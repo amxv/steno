@@ -9,13 +9,17 @@ category: Operations
 
 | When | Sent to | What |
 | --- | --- | --- |
-| You start recording | Your transcription provider, and your cleanup provider if it is another one | A short bundled speech clip to the first, and a free request to open the second's connection. Your speech stays on the Mac until you stop. |
-| You stop | Your transcription provider, and the fallback if it's on | The recording, with long pauses shortened. |
+| You start dictation | Your transcription provider, and your cleanup provider if it is another one | A short bundled speech clip to the first, and a free request to open the second's connection. Your speech stays on the Mac until you stop. |
+| You finish dictation | Your transcription provider, and the fallback if it's on | The recording, with long pauses shortened. |
 | Cleanup runs | Your cleanup provider | The transcript, the destination app's name, formatting rules, your dictionary terms, your custom instructions and, with screen context on, the screen context below. |
 | Once a day | GitHub | A check for a newer release. |
 | With the Claude balance connected | platform.claude.com only | Your Console session, to read the balance. |
 
 Turning cleanup off skips the cleanup request entirely. What your providers keep depends on their own policies.
+
+## System audio
+
+**Settings → General → Include system audio** is off by default. When enabled, steno mixes the microphone with audio playing across apps, including calls and notifications. Both sources are in your saved recordings and in audio sent for dictation. Audio messages recorded with Hyper-A stay local. System audio capture does not use the screen image.
 
 ## Screen context
 
