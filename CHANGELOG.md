@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/amxv/steno/releases/tag/v0.4.0) - 2026-12-13
+
+### Added
+
+- Press **Hyper-A** (Control-Option-Shift-Command-A) to record a local audio message. Press it again to save an M4A in `~/Music/steno` and copy its path. Audio messages preserve pauses, need no provider key and can run for just under 20 minutes. Change the shortcut in Settings → General.
+- Finish a regular dictation with the audio shortcut to save the recording without sending it for transcription.
+- Turn on **Copy audio path after dictation** in Settings → General to paste the transcript as usual and leave the path to the saved recording on the clipboard. This option is off by default. Saved recordings stay on your Mac until you delete them.
+
 ## [0.3.0](https://github.com/amxv/steno/releases/tag/v0.3.0) - 2026-11-28
 
 ### Added

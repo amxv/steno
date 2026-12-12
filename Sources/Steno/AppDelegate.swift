@@ -3,7 +3,7 @@ import AVFoundation
 import StenoCore
 import SwiftUI
 
-let stenoVersion = "0.3.0"
+let stenoVersion = "0.4.0"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var eventTap: EventTapMonitor?
     private let generalControls: GeneralSettingsControls
     private var toggleItem: NSMenuItem?
+    private var audioItem: NSMenuItem?
     private var retryItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
@@ -81,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.delegate = self
         toggleItem = menu.addItem(withTitle: "Start Dictation", action: #selector(toggleDictation), keyEquivalent: "")
         toggleItem?.target = self
+        audioItem = menu.addItem(withTitle: "Record Audio", action: #selector(toggleAudio), keyEquivalent: "")
+        audioItem?.target = self
         retryItem = menu.addItem(withTitle: "Retry Last Recording", action: #selector(retryDictation), keyEquivalent: "")
         retryItem?.target = self
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
@@ -127,10 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissions.refresh()
         if permissions.status.accessibility {
             if eventTap == nil {
-                let monitor = EventTapMonitor(binding: model.settings.hotkey) { [weak self] intent in
+                let monitor = EventTapMonitor(settings: model.settings) { [weak self] intent in
                     guard let self, !startupCheck else { return }
                     switch intent {
                     case .toggle: dictation.toggle()
+                    case .audio: toggleAudio()
                     case .cancel: dictation.cancel()
                     }
                 }
@@ -155,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleDictation() { dictation.toggle() }
+    @objc private func toggleAudio() { dictation.toggle(audioOnly: true) }
     @objc private func retryDictation() { dictation.retry() }
 
     @objc private func openMicrophoneSettings() {
@@ -166,7 +171,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let active = state != .idle
         retryItem?.isHidden = active || dictation.session.recordingForRetry == nil
         toggleItem?.title = active ? "Stop Dictation" : "Start Dictation"
-        toggleItem?.action = [.transcribing, .cleaning, .delivering, .stopping].contains(state) ? nil : #selector(toggleDictation)
+        let canToggle = [.idle, .preparing, .recording].contains(state)
+        toggleItem?.isHidden = active && dictation.session.audioOnly
+        toggleItem?.action = canToggle ? #selector(toggleDictation) : nil
+        audioItem?.title = active ? "Save Audio and Copy Path" : "Record Audio"
+        audioItem?.action = state == .recording || !active ? #selector(toggleAudio) : nil
         statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",
                                            accessibilityDescription: active ? "Dictation active" : "steno")
         let permission = permissions.status.microphone

@@ -29,7 +29,7 @@ It reports the signature, Accessibility, Microphone and Screen Recording, the fn
 
 ## Pasting
 
-**The text didn't appear.** It's still on your clipboard: click the field and press Command-V, or copy it from **Recent**. To see how steno judges a field, run this and click the field within three seconds:
+**The text didn't appear.** Copy the text from **Recent**. By default you can also press Command-V directly. With **Copy audio path after dictation** on, Command-V pastes the path to the recording instead. To see how steno judges a field, run this and click the field within three seconds:
 
 ```sh
 steno --probe-focus --delay 3

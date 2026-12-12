@@ -6,7 +6,8 @@ import SwiftUI
 
 final class GeneralSettingsControls: ObservableObject {
     weak var monitor: EventTapMonitor?
-    @Published private(set) var capturing = false
+    @Published private(set) var capturing: Shortcut?
+    enum Shortcut { case dictation, audio }
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var message = ""
     private var captureID = UUID()
@@ -14,23 +15,31 @@ final class GeneralSettingsControls: ObservableObject {
 
     init(app: AppModel) { self.app = app }
 
-    func begin() {
+    func begin(_ shortcut: Shortcut) {
         guard let monitor, monitor.isEnabled else {
             message = "Allow Accessibility in Permissions to record a hotkey."
             return
         }
         message = ""
-        capturing = true
+        capturing = shortcut
         let id = UUID()
         captureID = id
         monitor.beginCapture { [weak self] result in
             guard let self, id == captureID else { return }
-            capturing = false
+            capturing = nil
             switch result {
             case .selected(let binding):
                 do {
-                    try app.save { $0.hotkey = binding }
-                    self.monitor?.setBinding(binding)
+                    let other = shortcut == .audio ? app.settings.hotkey : app.settings.audioHotkey
+                    guard binding != other else {
+                        message = "Choose a different shortcut for each action."
+                        return
+                    }
+                    try app.save {
+                        if shortcut == .audio { $0.audioHotkey = binding }
+                        else { $0.hotkey = binding }
+                    }
+                    self.monitor?.setShortcuts(RecordingShortcuts(settings: app.settings))
                 } catch { message = error.localizedDescription }
             case .invalid: message = "Use fn, a right modifier, a modified key, or F13 through F20."
             case .cancelled: break
@@ -39,10 +48,17 @@ final class GeneralSettingsControls: ObservableObject {
     }
 
     func cancel() {
-        guard capturing else { return }
+        guard capturing != nil else { return }
         captureID = UUID()
-        capturing = false
+        capturing = nil
         monitor?.cancelCapture()
+    }
+
+    func setCopyDictationAudioPath(_ enabled: Bool) {
+        do {
+            try app.save { $0.copyDictationAudioPath = enabled }
+            message = ""
+        } catch { message = error.localizedDescription }
     }
 
     func refreshLogin() {
@@ -75,22 +91,31 @@ struct GeneralSettingsSection: View {
     @ObservedObject var app: AppModel
     @ObservedObject var controls: GeneralSettingsControls
 
+    private func shortcut(_ action: GeneralSettingsControls.Shortcut, _ title: String,
+                          _ detail: String, _ binding: HotkeyBinding) -> some View {
+        let capturing = controls.capturing == action
+        return LabeledContent {
+            HStack(spacing: 10) {
+                if capturing { Text("Press a shortcut…").foregroundStyle(.secondary) }
+                else { KeyCap(text: HotkeyLabel.describe(binding)) }
+                Button(capturing ? "Cancel" : "Record…") {
+                    if capturing { controls.cancel() } else { controls.begin(action) }
+                }
+                .disabled(!capturing && controls.capturing != nil)
+            }
+        } label: {
+            Text(title)
+            Text(capturing ? "Press a shortcut, or press Escape to cancel." : detail)
+        }
+    }
+
     var body: some View {
         Section {
-            LabeledContent {
-                HStack(spacing: 10) {
-                    if controls.capturing {
-                        Text("Press a shortcut…").foregroundStyle(.secondary)
-                    } else {
-                        KeyCap(text: HotkeyLabel.describe(app.settings.hotkey))
-                    }
-                    Button(controls.capturing ? "Cancel" : "Record…") {
-                        if controls.capturing { controls.cancel() } else { controls.begin() }
-                    }
-                }
-            } label: {
-                Text("Dictation shortcut")
-                Text(controls.capturing ? "Press a shortcut, or press Escape to cancel." : "Tap to start recording, then tap again to paste.")
+            shortcut(.dictation, "Dictation shortcut", "Tap to start recording, then tap again to paste.", app.settings.hotkey)
+            shortcut(.audio, "Audio shortcut", "Tap to record, then tap again to save in ~/Music/steno and copy the path.", app.settings.audioHotkey)
+            Toggle(isOn: Binding(get: { app.settings.copyDictationAudioPath }, set: { controls.setCopyDictationAudioPath($0) })) {
+                Text("Copy audio path after dictation")
+                Text("Paste the transcript, save each recording in ~/Music/steno and leave the file path on the clipboard.")
             }
             if !controls.message.isEmpty { SettingsMessage(controls.message) }
         } header: {

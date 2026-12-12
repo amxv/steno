@@ -80,11 +80,11 @@ final class AudioRecorder {
                                                           mScope: kAudioObjectPropertyScopeGlobal,
                                                           mElement: kAudioObjectPropertyElementMain)
 
-    func start(file: URL, originalFile: URL? = nil, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
+    func start(file: URL, originalFile: URL? = nil, audioOnly: Bool, toggleTime: UInt64, emit: @escaping @Sendable (CaptureEvent) -> Void) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.unsupportedFormat }
-        let writer = try AudioFileWriter(url: file, originalURL: originalFile)
+        let writer = try AudioFileWriter(url: file, originalURL: originalFile, audioOnly: audioOnly)
         let sink = CaptureSink(writer: writer, toggleTime: toggleTime, emit: emit)
         self.sink = sink
         input.installTap(onBus: 0, bufferSize: 1024, format: nil) { @Sendable buffer, time in

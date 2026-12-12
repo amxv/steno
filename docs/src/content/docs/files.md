@@ -22,7 +22,7 @@ category: Reference
 
 The app watches this folder and reloads settings and the dictionary when another process, such as `steno instructions` or `steno dictionary`, saves them.
 
-Recordings live in a temporary `steno-recordings` folder only until transcription succeeds or you cancel; a failed one is kept for **Retry** until the next recording or quit.
+Audio messages and recordings saved by **Copy audio path after dictation** remain in `~/Music/steno` until you delete them. Dictation recordings live in a temporary `steno-recordings` folder only until delivery or cancellation. A failed one is kept for **Retry** until the next recording or quit.
 
 ## Keychain
 

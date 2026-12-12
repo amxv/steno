@@ -3,7 +3,7 @@ import SwiftUI
 import StenoCore
 
 enum HUDState {
-    case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false)
+    case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false, audioOnly: Bool = false)
     case working(String)
     case toast(String)
     case error(String)
@@ -14,11 +14,15 @@ struct HUDContent: View {
 
     var body: some View {
         switch state {
-        case let .recording(meter, elapsed, palette, keyRejected):
+        case let .recording(meter, elapsed, palette, keyRejected, audioOnly):
             HStack(spacing: 6) {
                 RecordingOrb(meter: meter, palette: palette)
                     .frame(width: RecordingOrbView.side, height: RecordingOrbView.side)
-                if keyRejected {
+                if audioOnly {
+                    Text(String(format: "Audio  %d:%02d", Int(elapsed) / 60, Int(elapsed) % 60))
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .padding(.trailing, 16)
+                } else if keyRejected {
                     Text("Transcription key rejected")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.orange)
@@ -27,14 +31,13 @@ struct HUDContent: View {
             }
             .padding(2)
             .background {
-                // The indicator floats on its own; only the warning text needs a surface behind it.
-                if keyRejected {
+                if keyRejected || audioOnly {
                     Capsule().fill(.regularMaterial)
                         .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : "Recording")
+            .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : audioOnly ? "Recording audio" : "Recording")
             .accessibilityValue(Text("\(Int(elapsed)) seconds"))
         default:
             HStack(spacing: 10) {
@@ -96,7 +99,7 @@ final class HUDController {
         let panel = self.panel ?? makePanel()
         let view = HUDContent(state: state)
         // The window's shadow can't follow layers that animate, so the floating indicator casts its own.
-        if case .recording(_, _, _, false) = state { panel.hasShadow = false } else { panel.hasShadow = true }
+        if case .recording(_, _, _, false, false) = state { panel.hasShadow = false } else { panel.hasShadow = true }
         if let host {
             host.rootView = view
         } else {

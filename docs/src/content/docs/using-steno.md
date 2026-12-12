@@ -16,15 +16,23 @@ Tap **fn** on its own to start, speak, and tap it again to finish. Pressing fn t
 
 You can also start and stop from the waveform menu.
 
+## Save an audio message
+
+Press **Hyper-A** (Control-Option-Shift-Command-A) to start a local recording. The indicator shows **Audio** and elapsed time. Press the shortcut again to save an M4A in `~/Music/steno` and copy its full path. Paste the path with Command-V. Audio mode preserves pauses, needs no provider key and stops just before 20 minutes. Esc discards the recording.
+
+If you started with **fn**, you can finish with the audio shortcut to save the recording instead of sending it for transcription. The usual ten-minute limit and pause shortening apply. Both actions are also available in the waveform menu.
+
 ## Where the text goes
 
 steno pastes into whatever text field is focused when the text is ready, so you can click into another field while you speak. Formatting follows the app that is in front when you stop: Markdown with backticks in chat apps such as Slack or goldengoose, plain text in terminals, plain text elsewhere.
 
-If nothing editable is focused, steno shows **Copied to clipboard** instead. The full text stays on your clipboard either way, so if an app misses the paste, click the field and press Command-V.
+By default the full text stays on your clipboard. If nothing editable is focused, steno shows **Copied to clipboard** and you can paste the text with Command-V.
+
+Turn on **Settings → General → Copy audio path after dictation** to save the M4A sent for transcription, with long pauses shortened. steno pastes the transcript as usual. When **Audio path copied** appears, Command-V pastes the full path to the file in `~/Music/steno`. With no editable field, you get the path and can copy the transcript from **Recent**. If you copy something else during the paste, steno keeps your newer copy.
 
 ## Change the shortcut
 
-In **Settings → General**, click **Record…** and press the new shortcut: fn, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.
+In **Settings → General**, click **Record…** beside either shortcut and press the new shortcut: fn, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.
 
 ## Retry and recent text
 

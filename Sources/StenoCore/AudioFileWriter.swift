@@ -33,10 +33,12 @@ public final class AudioFileWriter {
     private var capturedSeconds = 0.0
     private var capturedFrames: Int { min(limit, Int((capturedSeconds * outputFormat.sampleRate).rounded())) }
     private var nextMeterFrame = 0
-    private let limit = 600 * 16_000
+    private let limit: Int
 
     /// `trimSilence` shortens long pauses in `url`. `originalURL` also receives the untrimmed audio.
-    public init(url: URL, trimSilence: Bool = true, originalURL: URL? = nil) throws {
+    public init(url: URL, trimSilence: Bool = true, originalURL: URL? = nil, audioOnly: Bool = false) throws {
+        // Leave room for AAC priming and packet padding at the 20-minute boundary.
+        limit = (audioOnly ? 1199 : 600) * 16_000
         self.url = url
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000,
@@ -45,7 +47,7 @@ public final class AudioFileWriter {
         let file = try AVAudioFile(forWriting: url, settings: settings)
         self.file = file
         self.outputFormat = file.processingFormat
-        if trimSilence { trimmer = SilenceTrimmer(sampleRate: outputFormat.sampleRate) }
+        if trimSilence && !audioOnly { trimmer = SilenceTrimmer(sampleRate: outputFormat.sampleRate) }
         if let originalURL { original = try? AVAudioFile(forWriting: originalURL, settings: settings) }
     }
 

@@ -5,7 +5,7 @@ import Synchronization
 
 /// Start/stop are main-actor operations. The port, source and recognizer belong to the tap thread.
 nonisolated final class EventTapMonitor: @unchecked Sendable {
-    private var binding: HotkeyBinding
+    private var shortcuts: RecordingShortcuts
     private var capture: HotkeyCapture?
     private var captureResult: (@MainActor @Sendable (HotkeyCapture.Result) -> Void)?
     private let diagnostics: Bool
@@ -19,15 +19,15 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     private var loop: CFRunLoop?
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
-    private var recognizer: HotkeyGestureRecognizer
+    private var recognizer: RecordingShortcuts
     @MainActor private var running = false
 
-    init(binding: HotkeyBinding, diagnostics: Bool = false,
+    init(settings: AppSettings, diagnostics: Bool = false,
          intent: @escaping @MainActor @Sendable (HotkeyIntent) -> Void = { _ in }) {
-        self.binding = binding
+        shortcuts = RecordingShortcuts(settings: settings)
         self.diagnostics = diagnostics
         self.intent = intent
-        recognizer = HotkeyGestureRecognizer(binding: binding)
+        recognizer = shortcuts
     }
 
     var isEnabled: Bool { enabled.load(ordering: .acquiring) }
@@ -39,16 +39,16 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
         CFRunLoopWakeUp(loop)
     }
 
-    @MainActor func setBinding(_ next: HotkeyBinding) {
+    @MainActor func setShortcuts(_ next: RecordingShortcuts) {
         onTap { [self] in
-            binding = next
-            recognizer = HotkeyGestureRecognizer(binding: next)
+            shortcuts = next
+            recognizer = next
         }
     }
 
     @MainActor func beginCapture(_ completion: @escaping @MainActor @Sendable (HotkeyCapture.Result) -> Void) {
         onTap { [self] in
-            recognizer = HotkeyGestureRecognizer(binding: binding)
+            recognizer = shortcuts
             capture = HotkeyCapture()
             captureResult = completion
         }
@@ -108,7 +108,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     }
 
     private func install() {
-        recognizer = HotkeyGestureRecognizer(binding: binding)
+        recognizer = shortcuts
         guard AXIsProcessTrusted() else { return }
         let mask: CGEventMask = [CGEventType.flagsChanged, .keyDown, .keyUp].reduce(0) { $0 | 1 << $1.rawValue }
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -136,7 +136,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             finishCapture(.cancelled)
             log.notice("Event tap disabled, reason \(type.rawValue, privacy: .public)")
-            recognizer = HotkeyGestureRecognizer(binding: binding)
+            recognizer = shortcuts
             if let port {
                 CGEvent.tapEnable(tap: port, enable: true)
                 enabled.store(healthy, ordering: .releasing)

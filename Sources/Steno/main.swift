@@ -94,7 +94,7 @@ do {
         @unknown default: print("Launch at login: unknown")
         }
         print("AppleFnUsageType: \(status.fnUsage.map(String.init) ?? "system default")")
-        let probe = EventTapMonitor(binding: model.settings.hotkey)
+        let probe = EventTapMonitor(settings: model.settings)
         probe.start()
         print("Event tap created and enabled: \(probe.isEnabled ? "yes" : "no")")
         probe.stop()
@@ -114,7 +114,7 @@ do {
         if args.count == 1 { seconds = 10 }
         else if args.count == 3, args[1] == "--seconds", let value = Int(args[2]), value > 0 { seconds = value }
         else { fail("Usage: --hotkey-monitor [--seconds <positive integer>]") }
-        let monitor = EventTapMonitor(binding: try SettingsStore().load().hotkey, diagnostics: true)
+        let monitor = EventTapMonitor(settings: try SettingsStore().load(), diagnostics: true)
         monitor.start()
         guard monitor.isEnabled else { monitor.stop(); fail("Hotkey unavailable. Check Accessibility in Permissions.") }
         print("Monitoring hotkey for \(seconds) seconds")

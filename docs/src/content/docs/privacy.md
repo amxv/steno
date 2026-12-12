@@ -35,4 +35,4 @@ Everything stays in your user Library, in **Application Support → steno**:
 - **History**: your last 50 dictations, raw and final text. **Recent → Clear History** removes them.
 - **Usage**: counts and costs per request for the Usage pane, with no text, for 60 days.
 
-Provider keys and the Claude Console session are in your login Keychain, never in files or logs. A recording is deleted once it's transcribed, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.
+Provider keys and the Claude Console session are in your login Keychain, never in files or logs. Audio started with the audio shortcut stays on your Mac. With **Copy audio path after dictation** on, steno also saves a copy of the audio sent for transcription for each delivered transcript. Saved M4A files remain in `~/Music/steno` until you delete them. A temporary dictation recording is deleted after delivery, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.

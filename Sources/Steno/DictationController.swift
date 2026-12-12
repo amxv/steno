@@ -13,6 +13,8 @@ final class DictationController {
     private var toggleTime: UInt64 = 0
     private var task: Task<Void, Never>?
     private var recorder: AudioRecorder?
+    private var copyAudioPath = false
+    private var audioForDelivery: RecordedAudio?
     private var currentFile: URL?
     private var currentOriginal: URL?
     private var capture: DeveloperCaptureDraft?
@@ -43,9 +45,9 @@ final class DictationController {
         }
     }
 
-    func toggle() {
+    func toggle(audioOnly: Bool = false) {
         if session.state == .idle { toggleTime = mach_absolute_time() }
-        send(.toggle)
+        send(audioOnly ? .toggleAudio : .toggle)
     }
 
     func cancel() { send(.cancel) }
@@ -90,8 +92,9 @@ final class DictationController {
         case .startRecording:
             removeCurrentFile()
             timing = DictationTiming()
+            copyAudioPath = model.settings.copyDictationAudioPath
             startRecorder()
-            startScreenContext()
+            if !session.audioOnly { startScreenContext() }
         case .stopRecording:
             let app = NSWorkspace.shared.frontmostApplication
             target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
@@ -102,6 +105,25 @@ final class DictationController {
                 timing?.delivery = "too_short"
                 send(.recordingFinished(audio))
             } catch { send(.failure(error.localizedDescription)) }
+        case .save(let audio):
+            hud.show(.working("Saving audio"))
+            let token = generation
+            task = Task {
+                do {
+                    let file = try await AudioExport.save(audio)
+                    guard token == generation else {
+                        try? FileManager.default.removeItem(at: file)
+                        return
+                    }
+                    NSPasteboard.general.clearContents()
+                    let copied = NSPasteboard.general.setString(file.path, forType: .string)
+                    timing?.delivery = copied ? "audio_path" : "audio_saved"
+                    send(.saved(copied: copied))
+                } catch {
+                    guard generation == token else { return }
+                    send(.failure("Could not save audio. \(error.localizedDescription)"))
+                }
+            }
         case .transcribe(let audio):
             hud.show(.working("Transcribing"))
             let token = generation
@@ -130,7 +152,8 @@ final class DictationController {
                         currentFile = nil
                         currentOriginal = nil
                     }
-                    removeCurrentFile()
+                    if copyAudioPath { audioForDelivery = audio }
+                    else { removeCurrentFile() }
                     send(.transcribed(corrected, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
@@ -168,31 +191,8 @@ final class DictationController {
                 }
             }
         case .deliver(let text):
-            capture?.delivered = text
-            NSPasteboard.general.clearContents()
-            guard NSPasteboard.general.setString(text, forType: .string) else {
-                log.error("Delivery failed to write the clipboard, pastePosted=false")
-                send(.failure("Could not write to the clipboard."))
-                return
-            }
             let token = generation
-            task = Task {
-                let focus = await FocusInspector.inspect()
-                guard token == generation else { return }
-                var posted = false
-                if focus.accessible, focus.facts.verdict != .notEditable, AXIsProcessTrusted(),
-                   let events = PasteShortcut.events() {
-                    events.down.post(tap: .cghidEventTap)
-                    events.up.post(tap: .cghidEventTap)
-                    posted = true
-                }
-                log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
-                timing?.delivery = posted ? "paste_posted" : "clipboard"
-                let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: target.name,
-                                         durationSeconds: durationSeconds)
-                send(.delivered(pastePosted: posted))
-                onDelivery?(entry)
-            }
+            task = Task { await deliver(text, token: token) }
         case .reset:
             generation = UUID()
             task?.cancel()
@@ -210,6 +210,7 @@ final class DictationController {
             timing?.write(to: log)
             capture?.save(timing: timing, target: target, log: log)
             capture = nil
+            audioForDelivery = nil
             timing = nil
             if currentFile != session.recordingForRetry?.file { removeCurrentFile() }
             hud.hide()
@@ -219,16 +220,69 @@ final class DictationController {
         }
     }
 
+    private func deliver(_ text: String, token: UUID) async {
+        var saved: URL?
+        var audioResult: DictationClipboard.Result?
+        if let audio = audioForDelivery {
+            hud.show(.working("Saving audio"))
+            do { saved = try await AudioExport.save(audio) }
+            catch { audioResult = .saveFailed }
+            guard token == generation else {
+                if let saved { try? FileManager.default.removeItem(at: saved) }
+                return
+            }
+        }
+        let focus = await FocusInspector.inspect()
+        guard token == generation else {
+            if let saved { try? FileManager.default.removeItem(at: saved) }
+            return
+        }
+        var paste: (() -> Void)?
+        if focus.accessible, focus.facts.verdict != .notEditable, AXIsProcessTrusted(),
+           let events = PasteShortcut.events() {
+            paste = {
+                events.down.post(tap: .cghidEventTap)
+                events.up.post(tap: .cghidEventTap)
+            }
+        }
+        let board = NSPasteboard.general
+        capture?.delivered = text
+        if let saved {
+            hud.show(.working("Copying audio path"))
+            do {
+                audioResult = try await DictationClipboard.copyPath(saved.path, afterPasting: text,
+                                                                    to: board, postPaste: paste)
+            } catch { return } // Cancelled while waiting for the paste.
+            guard token == generation else { return }
+        } else {
+            board.clearContents()
+            guard board.setString(text, forType: .string) else {
+                send(.failure("Could not write to the clipboard."))
+                return
+            }
+            paste?()
+        }
+        let posted = paste != nil
+        log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
+        timing?.delivery = posted ? "paste_posted" : "clipboard"
+        let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: target.name,
+                                 durationSeconds: durationSeconds)
+        send(.delivered(pastePosted: posted, audio: audioResult))
+        onDelivery?(entry)
+    }
+
     private func prepare(token: UUID) async {
         do {
-            let id = model.settings.transcription.providerID
-            _ = try model.settings.provider(id: id)
-            let key = try await model.secrets.key(for: id)
-            guard token == generation else { return }
-            guard key != nil else {
-                send(.failure(KeyError.missing.localizedDescription))
-                onMissingKey?()
-                return
+            if !session.audioOnly {
+                let id = model.settings.transcription.providerID
+                _ = try model.settings.provider(id: id)
+                let key = try await model.secrets.key(for: id)
+                guard token == generation else { return }
+                guard key != nil else {
+                    send(.failure(KeyError.missing.localizedDescription))
+                    onMissingKey?()
+                    return
+                }
             }
             let allowed: Bool
             switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -265,19 +319,19 @@ final class DictationController {
     private func startRecorder() {
         let name = UUID().uuidString
         let file = directory.appending(path: "\(name).m4a")
-        let original = DeveloperCapture.isEnabled() ? directory.appending(path: "\(name)-original.m4a") : nil
+        let original = !session.audioOnly && DeveloperCapture.isEnabled() ? directory.appending(path: "\(name)-original.m4a") : nil
         let token = generation
         currentFile = file
         currentOriginal = original
         let recorder = AudioRecorder()
         self.recorder = recorder
         do {
-            try recorder.start(file: file, originalFile: original, toggleTime: toggleTime) { [weak self] event in
+            try recorder.start(file: file, originalFile: original, audioOnly: session.audioOnly, toggleTime: toggleTime) { [weak self] event in
                 Task { @MainActor in
                     guard let self, self.generation == token, self.session.state == .recording else { return }
                     switch event {
                     case let .progress(meter, elapsed):
-                        self.hud.show(.recording(meter: meter, elapsed: elapsed, palette: self.palette, keyRejected: self.keyRejected))
+                        self.hud.show(.recording(meter: meter, elapsed: elapsed, palette: self.palette, keyRejected: self.keyRejected, audioOnly: self.session.audioOnly))
                     case .limitReached: self.send(.limitReached)
                     case .deviceChanged:
                         self.log.info("Input device changed; finishing captured audio")
@@ -287,7 +341,8 @@ final class DictationController {
                 }
             }
             palette = .random(avoiding: palette)
-            hud.show(.recording(meter: .quiet, elapsed: 0, palette: palette))
+            hud.show(.recording(meter: .quiet, elapsed: 0, palette: palette, audioOnly: session.audioOnly))
+            guard !session.audioOnly else { return }
             let pipeline = model.transcriptionPipeline
             self.pipeline = pipeline
             probe.begin(pipeline) { [weak self] in
