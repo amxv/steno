@@ -98,7 +98,8 @@ private func capture(_ events: [HotkeyEvent]) -> [HotkeyCapture.Result] {
     #expect(!settings.launchAtLogin)
     settings.launchAtLogin = true
     let bindings = HotkeyBinding.Key.allCases.map(HotkeyBinding.modifierTap) +
-        [.keyCombo(keyCode: 12, modifiers: [.option, .command]), .keyCombo(keyCode: 105, modifiers: [])]
+        [.keyCombo(keyCode: 12, modifiers: [.option, .command]), .keyCombo(keyCode: 105, modifiers: []),
+         .modifierChord(.fn, [.control, .shift])]
     for binding in bindings {
         settings.hotkey = binding
         try store.save(settings)
@@ -109,6 +110,10 @@ private func capture(_ events: [HotkeyEvent]) -> [HotkeyCapture.Result] {
         case .modifierTap(let key):
             #expect(Set(saved.keys) == ["kind", "key"])
             #expect(saved["key"] as? String == key.rawValue)
+        case let .modifierChord(key, modifiers):
+            #expect(Set(saved.keys) == ["kind", "key", "modifiers"])
+            #expect(saved["kind"] as? String == "modifierChord" && saved["key"] as? String == key.rawValue)
+            #expect(saved["modifiers"] as? [String] == HotkeyBinding.Modifier.allCases.filter(modifiers.contains).map(\.rawValue))
         case let .keyCombo(code, modifiers):
             #expect(Set(saved.keys) == ["kind", "keyCode", "modifiers"])
             #expect(saved["kind"] as? String == "keyCombo" && saved["keyCode"] as? Int == code)

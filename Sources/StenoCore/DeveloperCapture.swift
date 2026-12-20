@@ -19,6 +19,8 @@ public struct DeveloperCapture: Sendable {
     /// One dictation's results. Text fields hold exactly what each stage produced.
     /// Captures older than this are deleted, with their audio.
     public static let retention: TimeInterval = 12 * 60 * 60
+    /// Only this many captures are kept, the newest, even within `retention`.
+    public static let kept = 10
 
     public struct Record: Codable, Sendable, Equatable {
         public var id: String
@@ -122,7 +124,7 @@ public struct DeveloperCapture: Sendable {
     /// Moves the recordings into the archive and writes `<stem>.json` beside them.
     /// On the same volume the moves are renames, so no audio is copied or re-encoded.
     /// With `copy`, the recordings stay in place, for example for a retry; on APFS
-    /// the copies are clones. Saving also deletes captures past `retention`.
+    /// the copies are clones. Saving also prunes the archive to the newest `kept` within `retention`.
     @discardableResult
     public func save(_ record: Record, audio: URL, original: URL?, copy: Bool = false) throws -> URL {
         let fm = FileManager.default

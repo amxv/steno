@@ -15,8 +15,6 @@ final class DictationController {
     private var toggleTime: UInt64 = 0
     private var task: Task<Void, Never>?
     private var recorder: AudioRecorder?
-    private var copyAudioPath = false
-    private var audioForDelivery: RecordedAudio?
     private var currentFile: URL?
     private var currentOriginal: URL?
     private var capture: DeveloperCaptureDraft?
@@ -103,7 +101,6 @@ final class DictationController {
         case .startRecording:
             removeCurrentFile()
             timing = DictationTiming()
-            copyAudioPath = model.settings.copyDictationAudioPath
             startRecorder()
             if session.state == .recording, !session.audioOnly { startScreenContext() }
             if session.state == .recording { control.didStart { [weak self] in self?.toggle(audioOnly: true) } }
@@ -170,8 +167,7 @@ final class DictationController {
                         currentFile = nil
                         currentOriginal = nil
                     }
-                    if copyAudioPath { audioForDelivery = audio }
-                    else { removeCurrentFile() }
+                    removeCurrentFile()
                     send(.transcribed(corrected, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
@@ -229,7 +225,6 @@ final class DictationController {
             timing?.write(to: log)
             capture?.save(timing: timing, target: target, log: log)
             capture = nil
-            audioForDelivery = nil
             timing = nil
             if currentFile != session.recordingForRetry?.file { removeCurrentFile() }
             hud.hide()
@@ -240,22 +235,8 @@ final class DictationController {
     }
 
     private func deliver(_ text: String, token: UUID) async {
-        var saved: URL?
-        var audioResult: DictationClipboard.Result?
-        if let audio = audioForDelivery {
-            hud.show(.working("Saving audio"))
-            do { saved = try await AudioExport.save(audio) }
-            catch { audioResult = .saveFailed }
-            guard token == generation else {
-                if let saved { try? FileManager.default.removeItem(at: saved) }
-                return
-            }
-        }
         let focus = await FocusInspector.inspect()
-        guard token == generation else {
-            if let saved { try? FileManager.default.removeItem(at: saved) }
-            return
-        }
+        guard token == generation else { return }
         var paste: (() -> Void)?
         if focus.accessible, focus.facts.verdict != .notEditable, AXIsProcessTrusted(),
            let events = PasteShortcut.events() {
@@ -266,27 +247,18 @@ final class DictationController {
         }
         let board = NSPasteboard.general
         capture?.delivered = text
-        if let saved {
-            hud.show(.working("Copying audio path"))
-            do {
-                audioResult = try await DictationClipboard.copyPath(saved.path, afterPasting: text,
-                                                                    to: board, postPaste: paste)
-            } catch { return } // Cancelled while waiting for the paste.
-            guard token == generation else { return }
-        } else {
-            board.clearContents()
-            guard board.setString(text, forType: .string) else {
-                send(.failure("Could not write to the clipboard."))
-                return
-            }
-            paste?()
+        board.clearContents()
+        guard board.setString(text, forType: .string) else {
+            send(.failure("Could not write to the clipboard."))
+            return
         }
+        paste?()
         let posted = paste != nil
         log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
         timing?.delivery = posted ? "paste_posted" : "clipboard"
         let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: target.name,
                                  durationSeconds: durationSeconds)
-        send(.delivered(pastePosted: posted, audio: audioResult))
+        send(.delivered(pastePosted: posted))
         onDelivery?(entry)
     }
 

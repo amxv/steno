@@ -19,7 +19,7 @@ Turning cleanup off skips the cleanup request entirely. What your providers keep
 
 ## System audio
 
-**Settings → General → Include system audio** is off by default. When enabled, steno mixes the microphone with audio playing across apps, including calls and notifications. Both sources are in your saved recordings and in audio sent for dictation. Audio messages recorded with Hyper-A stay local. System audio capture does not use the screen image.
+**Settings → General → Include system audio** is off by default. When enabled, steno mixes the microphone with audio playing across apps, including calls and notifications. Both sources are in your saved recordings and in audio sent for dictation. Audio messages recorded with the audio shortcut stay local. System audio capture does not use the screen image.
 
 ## Screen context
 
@@ -39,4 +39,4 @@ Everything stays in your user Library, in **Application Support → steno**:
 - **History**: your last 50 dictations, raw and final text. **Recent → Clear History** removes them.
 - **Usage**: counts and costs per request for the Usage pane, with no text, for 60 days.
 
-Provider keys and the Claude Console session are in your login Keychain, never in files or logs. Audio started with the audio shortcut stays on your Mac. With **Copy audio path after dictation** on, steno also saves a copy of the audio sent for transcription for each delivered transcript. Saved M4A files remain in `~/Music/steno` until you delete them. A temporary dictation recording is deleted after delivery, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.
+Provider keys and the Claude Console session are in your login Keychain, never in files or logs. Audio started with the audio shortcut stays on your Mac, in `~/Music/steno`, which keeps the ten newest recordings. A temporary dictation recording is deleted after delivery, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.

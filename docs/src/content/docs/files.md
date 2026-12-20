@@ -22,7 +22,7 @@ category: Reference
 
 The app watches this folder and reloads settings and the dictionary when another process, such as `steno instructions` or `steno dictionary`, saves them.
 
-Audio messages and recordings saved by **Copy audio path after dictation** remain in `~/Music/steno` until you delete them. Dictation recordings live in a temporary `steno-recordings` folder only until delivery or cancellation. A failed one is kept for **Retry** until the next recording or quit.
+Audio messages, from the audio shortcut or `steno record`, are saved in `~/Music/steno`. Only the ten newest are kept; saving another deletes the oldest. Dictation recordings live in a temporary `steno-recordings` folder only until delivery or cancellation. A failed one is kept for **Retry** until the next recording or quit.
 
 ## Keychain
 
@@ -47,7 +47,7 @@ Each dictation that reaches transcription is saved in `developer-recordings/` as
 - `-original.m4a`: the untrimmed recording.
 - `.json`: app version, destination app and style, recording length, upload size, the transcription models that ran and any fallback reason or error, the raw transcript, the dictionary-corrected text and vocabulary, the cleanup model, custom instructions, outcome and any skip reason, rejected reply or error, the screen terms and the screenshot's size (never the screenshot), the cleaned and delivered text, and stage timings.
 
-Captures are deleted 12 hours after they're made and never uploaded. To turn capture off and clear them now:
+steno keeps only the ten newest captures, each for at most 12 hours, and never uploads them. To turn capture off and clear them now:
 
 ```sh
 defaults delete com.amxv.steno DeveloperSaveDictationAudio

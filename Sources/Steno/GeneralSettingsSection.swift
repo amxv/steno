@@ -41,7 +41,7 @@ final class GeneralSettingsControls: ObservableObject {
                     }
                     self.monitor?.setShortcuts(RecordingShortcuts(settings: app.settings))
                 } catch { message = error.localizedDescription }
-            case .invalid: message = "Use fn, a right modifier, a modified key, or F13 through F20."
+            case .invalid: message = "Use fn, fn with modifiers, a right modifier, a modified key, or F13 through F20."
             case .cancelled: break
             }
         }
@@ -112,11 +112,7 @@ struct GeneralSettingsSection: View {
     var body: some View {
         Section {
             shortcut(.dictation, "Dictation shortcut", "Tap to start recording, then tap again to paste.", app.settings.hotkey)
-            shortcut(.audio, "Audio shortcut", "Tap to record, then tap again to save in ~/Music/steno and copy the path.", app.settings.audioHotkey)
-            Toggle(isOn: Binding(get: { app.settings.copyDictationAudioPath }, set: { controls.setRecordingOption(\.copyDictationAudioPath, $0) })) {
-                Text("Copy audio path after dictation")
-                Text("Paste the transcript, save each recording in ~/Music/steno and leave the file path on the clipboard.")
-            }
+            shortcut(.audio, "Audio shortcut", "Tap to record without transcribing, then tap it or the dictation shortcut to save in ~/Music/steno and copy the path. The newest \(AudioExport.kept) are kept.", app.settings.audioHotkey)
             Toggle(isOn: Binding(get: { app.settings.includeSystemAudio }, set: { controls.setRecordingOption(\.includeSystemAudio, $0) })) {
                 Text("Include system audio")
                 Text("Record your mic and sound from all apps. Playback stays on. Dictation sends both to your transcription provider. Audio messages stay local.")
@@ -185,18 +181,25 @@ extension Text {
 private enum HotkeyLabel {
     static func describe(_ binding: HotkeyBinding) -> String {
         switch binding {
-        case .modifierTap(let key):
-            switch key {
-            case .fn: return "fn"
-            case .rightCommand: return "Right Command"
-            case .rightOption: return "Right Option"
-            case .rightControl: return "Right Control"
-            case .rightShift: return "Right Shift"
-            }
-        case let .keyCombo(code, modifiers):
-            let symbols: [HotkeyBinding.Modifier: String] = [.control: "⌃", .option: "⌥", .shift: "⇧", .command: "⌘"]
-            return HotkeyBinding.Modifier.allCases.filter(modifiers.contains).compactMap { symbols[$0] }.joined() + keyLabel(code)
+        case .modifierTap(let key): return name(key)
+        case let .modifierChord(key, modifiers): return name(key) + " " + symbols(modifiers)
+        case let .keyCombo(code, modifiers): return symbols(modifiers) + keyLabel(code)
         }
+    }
+
+    private static func name(_ key: HotkeyBinding.Key) -> String {
+        switch key {
+        case .fn: "fn"
+        case .rightCommand: "Right Command"
+        case .rightOption: "Right Option"
+        case .rightControl: "Right Control"
+        case .rightShift: "Right Shift"
+        }
+    }
+
+    private static func symbols(_ modifiers: Set<HotkeyBinding.Modifier>) -> String {
+        let symbols: [HotkeyBinding.Modifier: String] = [.control: "⌃", .option: "⌥", .shift: "⇧", .command: "⌘"]
+        return HotkeyBinding.Modifier.allCases.filter(modifiers.contains).compactMap { symbols[$0] }.joined()
     }
 
     private static func keyLabel(_ code: Int) -> String {

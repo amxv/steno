@@ -2,8 +2,9 @@ import AVFAudio
 import StenoCore
 import Testing
 
-@Test func audioShortcutIsSeparateAndSwallowsRepeatsAndRelease() throws {
-    let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+@Test func audioComboShortcutSwallowsRepeatsAndRelease() throws {
+    var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    settings.audioHotkey = .keyCombo(keyCode: 0, modifiers: [.control, .option, .shift, .command])
     var keys = RecordingShortcuts(settings: settings)
     let oldFlags: UInt64 = (1 << 18) | (1 << 19)
     let old = keys.handle(.init(.keyDown, code: 0, flags: oldFlags, time: 0), active: false)

@@ -6,6 +6,8 @@ public struct HotkeyCapture {
     private var heldKeys = Set<Int>()
     private var candidate: HotkeyGestureRecognizer?
     private var sawInput = false
+    /// Modifiers held together with fn, for an fn chord such as fn with Control.
+    private var fnChord = Set<HotkeyBinding.Modifier>()
 
     public init() {}
 
@@ -29,6 +31,9 @@ public struct HotkeyCapture {
                 pending = HotkeyBinding.combination(code: event.code, modifiers: modifiers).map(Result.selected) ?? .invalid
             }
         }
+        if event.flags & HotkeyEvent.fnFlag != 0 {
+            fnChord.formUnion(HotkeyBinding.Modifier.allCases.filter { event.flags & $0.flag != 0 })
+        }
         sawInput = true
         guard heldKeys.isEmpty, event.flags & HotkeyBinding.Modifier.mask == 0 else { return nil }
         // The globe key has two event streams. The tap recognizer waits for both releases.
@@ -38,6 +43,7 @@ public struct HotkeyCapture {
             // A second release can still be outstanding, even if the flags already cleared.
             if candidate?.modifierIsHeld == true { return nil }
         }
-        return .invalid
+        return HotkeyBinding.chord(.fn, modifiers: HotkeyBinding.Modifier.allCases.filter(fnChord.contains))
+            .map(Result.selected) ?? .invalid
     }
 }

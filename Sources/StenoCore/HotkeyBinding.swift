@@ -33,6 +33,8 @@ public enum HotkeyBinding: Codable, Equatable, Sendable {
     }
 
     case modifierTap(Key)
+    /// A tap of `Key` while exactly these modifiers are held, pressed in either order, such as fn with Control.
+    case modifierChord(Key, Set<Modifier>)
     case keyCombo(keyCode: Int, modifiers: Set<Modifier>)
 
     public init() { self = .modifierTap(.fn) }
@@ -46,12 +48,25 @@ public enum HotkeyBinding: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey { case kind, key, keyCode, modifiers }
-    private enum Kind: String, Codable { case modifierTap, keyCombo }
+    private enum Kind: String, Codable { case modifierTap, modifierChord, keyCombo }
+
+    static func chord(_ key: Key, modifiers: [Modifier]) -> Self? {
+        guard !modifiers.isEmpty, !modifiers.contains(where: { $0.flag == key.flag }) else { return nil }
+        return .modifierChord(key, Set(modifiers))
+    }
 
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         switch try fields.decodeIfPresent(Kind.self, forKey: .kind) ?? .modifierTap {
         case .modifierTap: self = .modifierTap(try fields.decodeIfPresent(Key.self, forKey: .key) ?? .fn)
+        case .modifierChord:
+            let key = try fields.decodeIfPresent(Key.self, forKey: .key) ?? .fn
+            let mods = try fields.decodeIfPresent([Modifier].self, forKey: .modifiers) ?? []
+            guard let binding = Self.chord(key, modifiers: mods) else {
+                throw DecodingError.dataCorruptedError(forKey: .modifiers, in: fields,
+                    debugDescription: "A chord needs modifiers other than its own key.")
+            }
+            self = binding
         case .keyCombo:
             let code = try fields.decode(Int.self, forKey: .keyCode)
             let mods = try fields.decodeIfPresent([Modifier].self, forKey: .modifiers) ?? []
@@ -69,6 +84,10 @@ public enum HotkeyBinding: Codable, Equatable, Sendable {
         case .modifierTap(let key):
             try fields.encode(Kind.modifierTap, forKey: .kind)
             try fields.encode(key, forKey: .key)
+        case let .modifierChord(key, modifiers):
+            try fields.encode(Kind.modifierChord, forKey: .kind)
+            try fields.encode(key, forKey: .key)
+            try fields.encode(Modifier.allCases.filter(modifiers.contains), forKey: .modifiers)
         case let .keyCombo(code, modifiers):
             try fields.encode(Kind.keyCombo, forKey: .kind)
             try fields.encode(code, forKey: .keyCode)

@@ -2,6 +2,8 @@ import AVFAudio
 
 public enum AudioExport {
     public static let folder = URL.musicDirectory.appending(path: "steno", directoryHint: .isDirectory)
+    /// Saving keeps only this many recordings in the folder, the newest.
+    public static let kept = 10
 
     @concurrent public static func save(_ recording: RecordedAudio, in directory: URL = folder) async throws -> URL {
         let source = recording.file
@@ -22,7 +24,16 @@ public enum AudioExport {
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staging.path)
         try Task.checkCancellation()
         try fm.moveItem(at: staging, to: destination)
+        prune(directory)
         return destination
+    }
+
+    /// Deletes all but the newest `kept` recordings. Names start with a sortable UTC time.
+    public static func prune(_ directory: URL = folder, keeping count: Int = kept) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: directory.path) else { return }
+        let recordings = names.filter { $0.hasPrefix("steno-") && $0.hasSuffix(".m4a") }.sorted(by: >)
+        for name in recordings.dropFirst(count) { try? fm.removeItem(at: directory.appending(path: name)) }
     }
 
     private enum Failure: LocalizedError {

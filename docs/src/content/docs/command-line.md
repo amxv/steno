@@ -54,7 +54,7 @@ Captures exist only while developer capture is on; see [Files, settings and capt
 
 ## Recording audio
 
-`steno record` asks the running app to record and save an M4A in `~/Music/steno`, the same file the audio shortcut saves, and prints its path. steno must be open. The recording uses steno's microphone permission, shows the recording indicator and includes audio from other apps when **Include system audio** is on. Nothing is transcribed, and the clipboard is left alone.
+`steno record` asks the running app to record and save an M4A in `~/Music/steno`, the same file the audio shortcut saves, and prints its path. steno must be open. The recording uses steno's microphone permission, shows the recording indicator and includes audio from other apps when **Include system audio** is on. Nothing is transcribed, and the clipboard is left alone. The folder keeps the ten newest recordings, so copy a file elsewhere to keep it longer.
 
 | Command | Does |
 | --- | --- |

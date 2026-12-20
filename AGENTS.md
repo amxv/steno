@@ -8,7 +8,7 @@ The user reports a wrong transcript. Find the dictation, decide which stage got 
 
 ### 1. Find the capture
 
-Developer capture must be on. Check with `defaults read com.amxv.steno DeveloperSaveDictationAudio` (prints `1`). If it is off, ask the user before turning it on: run `defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true`, then quit and reopen steno. Only dictations made while it is on are captured, and captures are deleted after 12 hours.
+Developer capture must be on. Check with `defaults read com.amxv.steno DeveloperSaveDictationAudio` (prints `1`). If it is off, ask the user before turning it on: run `defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true`, then quit and reopen steno. Only dictations made while it is on are captured, and only the 10 newest captures are kept, each for at most 12 hours.
 
 The `steno` command runs the installed app's binary without the GUI. `steno help` lists every command, `steno help <command>` gives its options and examples, and `steno help triage` summarizes this loop. `just install` and the website installer put the command in `~/.local/bin`; if your shell can't find it, run `/Applications/steno.app/Contents/MacOS/steno --install-command`, or call that binary directly.
 

@@ -80,6 +80,8 @@ public struct HotkeyGestureRecognizer: Sendable {
     private var lastFnToggle: Double?
     var modifierIsHeld: Bool { modifierDown || globeDown }
     private var began: Double?
+    /// For a chord: its modifiers were all held, and nothing else, while the key was down.
+    private var chordHeld = false
     private var swallowingEscape = false
 
     public init(binding: HotkeyBinding = .init()) {
@@ -120,26 +122,39 @@ public struct HotkeyGestureRecognizer: Sendable {
             case .flagsChanged: return Decision()
             }
         }
-        guard case .modifierTap(let key) = binding, !event.isRepeat else { return Decision() }
+        let key: HotkeyBinding.Key, chord: UInt64
+        switch binding {
+        case .modifierTap(let tapped): key = tapped; chord = 0
+        case let .modifierChord(tapped, modifiers): key = tapped; chord = modifiers.reduce(0) { $0 | $1.flag }
+        case .keyCombo: return Decision()
+        }
+        guard !event.isRepeat else { return Decision() }
         let wasDown = modifierDown || globeDown
+        let otherModifiers = (HotkeyBinding.Modifier.mask | HotkeyEvent.fnFlag) & ~key.flag
         if event.kind == .flagsChanged && event.code == key.code {
             let down = event.flags & key.flag != 0 && event.flags & key.leftFlag == 0
             guard down != modifierDown else { return Decision() }
             modifierDown = down
         } else if key == .fn && event.code == 179 && event.kind != .flagsChanged {
             globeDown = event.kind == .keyDown
+        } else if chord != 0 && wasDown && event.kind == .flagsChanged && (54...63).contains(event.code) {
+            // A chord's modifiers can go down or up while its key is held.
+            let held = event.flags & otherModifiers
+            if held & ~chord != 0 { began = nil } else if held == chord { chordHeld = true }
+            return Decision()
         } else {
             began = nil
             return Decision()
         }
         let isDown = modifierDown || globeDown
         if isDown && !wasDown {
-            let otherModifiers = (HotkeyBinding.Modifier.mask | HotkeyEvent.fnFlag) & ~key.flag
-            began = event.flags & otherModifiers == 0 ? event.time : nil
+            let held = event.flags & otherModifiers
+            began = held & ~chord == 0 ? event.time : nil
+            chordHeld = held == chord
         }
         if wasDown && !isDown {
-            defer { began = nil }
-            guard let began, (0...1).contains(event.time - began) else { return Decision() }
+            defer { began = nil; chordHeld = false }
+            guard let began, chordHeld, (0...1).contains(event.time - began) else { return Decision() }
             if key == .fn {
                 // Some keyboards send a complete second globe gesture just after the first release.
                 if let lastFnToggle, (0..<0.06).contains(event.time - lastFnToggle) { return Decision() }

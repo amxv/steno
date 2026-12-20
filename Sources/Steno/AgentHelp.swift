@@ -38,7 +38,7 @@ nonisolated enum AgentHelp {
         "triage": """
         Fix a wrong transcript
 
-        1. Find it. Developer capture keeps 12 hours of dictations with every stage:
+        1. Find it. Developer capture keeps the 10 newest dictations, up to 12 hours old, with every stage:
              defaults read com.amxv.steno DeveloperSaveDictationAudio   # prints 1 when on
              steno captures list
              steno captures show <id>
@@ -67,7 +67,7 @@ nonisolated enum AgentHelp {
         steno captures show [latest|<id>] [--json]
         steno captures rerun [latest|<id>] [--model <id>] [--json]
 
-        Dictations saved by developer capture, newest first, kept for 12 hours. Turn capture on with
+        Dictations saved by developer capture, newest first: the 10 newest, up to 12 hours old. Turn capture on with
         `defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true` and reopen steno.
 
           list     id, time, app, length, cleanup and delivery outcome and the start of the text
@@ -155,7 +155,7 @@ nonisolated enum AgentHelp {
         It uses steno's microphone permission and audio settings, shows the recording indicator, and
         mixes in audio from other apps when Settings > General > Include system audio is on. Nothing
         is transcribed, and the clipboard is left alone. A recording keeps its pauses and stops at
-        20 minutes.
+        20 minutes. The folder keeps the 10 newest recordings; copy a file elsewhere to keep it longer.
 
           --seconds   records for n seconds (1 to 1199), then prints the saved file's path
           start       starts an open-ended recording and prints its id

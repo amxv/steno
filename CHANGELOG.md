@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.2](https://github.com/amxv/steno/releases/tag/v0.4.2) - 2026-12-20
+
+### Changed
+
+- The audio shortcut is now **fn-Control**: press fn and Control together, in either order, to record a local audio message without transcribing it. Tap fn, or press fn-Control again, to save the M4A in `~/Music/steno` and copy its path. Settings → General still lets you choose another shortcut, including fn with other modifiers.
+- `~/Music/steno` keeps only the ten newest recordings, from the audio shortcut and `steno record`. Saving a new one deletes older ones.
+- Developer captures keep only the ten newest dictations, each for at most 12 hours.
+
+### Removed
+
+- **Copy audio path after dictation**. Dictation with fn pastes the transcript and leaves it on the clipboard without saving the audio. Use the audio shortcut to save a recording and copy its path.
+
 ## [0.4.1](https://github.com/amxv/steno/releases/tag/v0.4.1) - 2026-12-13
 
 ### Added

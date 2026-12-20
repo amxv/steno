@@ -72,6 +72,19 @@ private func save(_ record: DeveloperCapture.Record, to capture: DeveloperCaptur
     #expect(try DeveloperCapture(directory: root.appending(path: "missing")).prune() == 0)
 }
 
+@Test func archiveKeepsOnlyTheNewestCaptures() throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let capture = DeveloperCapture(directory: root.appending(path: "archive", directoryHint: .isDirectory))
+    let now = Date()
+    for minute in 0..<(DeveloperCapture.kept + 2) {
+        _ = try save(record("C\(minute)", at: now.addingTimeInterval(Double(minute) * 60)), to: capture, in: root)
+    }
+    let ids = try capture.list().map(\.record.id)
+    #expect(ids.count == DeveloperCapture.kept)
+    #expect(ids.first == "C\(DeveloperCapture.kept + 1)" && !ids.contains("C0") && !ids.contains("C1"))
+}
+
 @Test func archiveCopiesAudioWhenTheRecordingMustStayForRetry() throws {
     let root = try temporaryFolder()
     defer { try? FileManager.default.removeItem(at: root) }

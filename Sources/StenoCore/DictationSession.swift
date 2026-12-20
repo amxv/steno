@@ -25,7 +25,7 @@ public struct DictationSession {
         case toggle, toggleAudio, saved(copied: Bool?), ready, cancel, retry, limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
         case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
-        case delivered(pastePosted: Bool, audio: DictationClipboard.Result? = nil), failure(String)
+        case delivered(pastePosted: Bool), failure(String)
     }
     public enum Effect: Equatable {
         case prepare, startRecording, stopRecording, reset, pulse
@@ -92,24 +92,8 @@ public struct DictationSession {
             cleanupSkipped = skipped
             state = .delivering
             return [.deliver(text)]
-        case (.delivering, .delivered(let pastePosted, let audio)):
+        case (.delivering, .delivered(let pastePosted)):
             state = .idle
-            if let audio {
-                let note = cleanupSkipped ? " Cleanup skipped." : ""
-                switch audio {
-                case .copied:
-                    let message = pastePosted ? "Audio path copied." : "Audio path copied. Transcript in Recent."
-                    return [.reset, .toast(message + note)]
-                case .changed:
-                    return [.reset, .toast("Audio saved. Kept your newer clipboard." + note)]
-                case .unread:
-                    return [.reset, .error("Paste unconfirmed. Audio saved in ~/Music/steno. Transcript in Recent." + note)]
-                case .writeFailed:
-                    return [.reset, .error("Clipboard unavailable. Audio saved in ~/Music/steno. Transcript in Recent." + note)]
-                case .saveFailed:
-                    return [.reset, .error("Could not save audio. Transcript in Recent." + note)]
-                }
-            }
             if cleanupSkipped {
                 return [.reset, .toast(pastePosted ? "Cleanup skipped" : "Copied to clipboard. Cleanup skipped.")]
             }

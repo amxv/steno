@@ -51,11 +51,11 @@ extension DeveloperCapture {
         return matches.first { $0.record.id.lowercased() == key } ?? match
     }
 
-    /// Deletes every capture older than `maxAge`, audio and record together.
-    /// A capture's age comes from its record, or from its oldest file when the
-    /// record is missing or unreadable. Returns the number of files deleted.
+    /// Deletes every capture older than `maxAge` and all but the newest `keep`, audio and
+    /// record together. A capture's age comes from its record, or from its oldest file when
+    /// the record is missing or unreadable. Returns the number of files deleted.
     @discardableResult
-    public func prune(maxAge: TimeInterval = Self.retention, now: Date = .now) throws -> Int {
+    public func prune(maxAge: TimeInterval = Self.retention, keep: Int = Self.kept, now: Date = .now) throws -> Int {
         let fm = FileManager.default
         let files: [URL]
         do {
@@ -64,14 +64,16 @@ extension DeveloperCapture {
         let groups = Dictionary(grouping: files.compactMap { file in Self.captureStem(file).map { ($0, file) } }, by: \.0)
         let cutoff = now.addingTimeInterval(-maxAge)
         let decoder = Self.decoder
-        var deleted = 0
-        for (_, members) in groups {
+        let captures = groups.values.map { members in
             let urls = members.map(\.1)
             let recorded = urls.first { $0.pathExtension == "json" }
                 .flatMap { try? decoder.decode(Record.self, from: Data(contentsOf: $0)).createdAt }
             let modified = urls.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.min()
-            guard let created = recorded ?? modified, created < cutoff else { continue }
-            for url in urls where (try? fm.removeItem(at: url)) != nil { deleted += 1 }
+            return (urls: urls, created: recorded ?? modified ?? .distantPast)
+        }.sorted { $0.created > $1.created }
+        var deleted = 0
+        for (index, capture) in captures.enumerated() where index >= keep || capture.created < cutoff {
+            for url in capture.urls where (try? fm.removeItem(at: url)) != nil { deleted += 1 }
         }
         return deleted
     }
