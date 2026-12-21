@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.3](https://github.com/amxv/steno/releases/tag/v0.4.3) - 2026-12-22
+
+### Added
+
+- **Claude Opus 5.6** for cleanup, in Settings → Cleanup. It costs the same as Claude Opus 5.5 did. Claude Opus 5.5 Fast is still available, because Anthropic doesn't offer fast mode for Opus 5.6.
+
+### Changed
+
+- **Claude Sonnet 5.6** replaces Claude Sonnet 5.5 as the default cleanup model, at the same price. If you were using Claude Opus 5.5 or Sonnet 5.5 with steno's settings, steno moves you to the 5.6 version. Custom model setups stay as they are.
+
+### Removed
+
+- Claude Opus 5.5 at standard speed and Claude Sonnet 5.5 are no longer in the cleanup model list. You can still use either one through **Custom…**.
+
 ## [0.4.2](https://github.com/amxv/steno/releases/tag/v0.4.2) - 2026-12-20
 
 ### Changed
