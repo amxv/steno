@@ -74,3 +74,31 @@ import StenoCore
     let saved = try decoder.decode(CleanupSettings.self, from: JSONEncoder().encode(nemotron))
     #expect(saved == nemotron)
 }
+
+@Test func replacedClaudeModelsMoveToTheirSuccessorsOnce() throws {
+    func load(_ json: String) throws -> CleanupSettings { try JSONDecoder().decode(CleanupSettings.self, from: Data(json.utf8)) }
+    func saved(_ model: String, _ extra: String, provider: String = "anthropic") -> String {
+        #"{"enabled":false,"providerID":"\#(provider)","model":"\#(model)","extraBody":\#(extra),"timeoutSeconds":9,"screenContext":false,"customInstructions":"Keep it short.","defaultsRevision":2}"#
+    }
+    let opus = #"{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"max_tokens":2048}"#
+    let sonnet = #"{"thinking":{"type":"between_tools"},"output_config":{"effort":"low"},"max_tokens":1024}"#
+    for (model, extra, successor) in [("claude-opus-5-5", opus, "claude-opus-5-6"), ("claude-sonnet-5-5", sonnet, "claude-sonnet-5-6")] {
+        let moved = try load(saved(model, extra))
+        let choice = try #require(ModelCatalog.cleanupChoice(for: moved))
+        #expect(choice.id == successor && moved.timeoutSeconds == choice.timeoutSeconds)
+        #expect(!moved.enabled && !moved.screenContext && moved.customInstructions == "Keep it short.")
+        // A file without parameters ran with the stock ones.
+        #expect(ModelCatalog.cleanupChoice(for: try load(#"{"providerID":"anthropic","model":"\#(model)"}"#))?.id == successor)
+        // A custom setup of the same model is the user's own and is kept.
+        #expect(try load(saved(model, #"{"output_config":{"effort":"medium"}}"#)).model == model)
+        #expect(try load(saved(model, extra, provider: "mine")).model == model)
+        // So is the old model entered as a custom one after the move.
+        var chosen = moved
+        chosen.model = model
+        chosen.extraBody = try JSONDecoder().decode([String: JSONValue].self, from: Data(extra.utf8))
+        #expect(try JSONDecoder().decode(CleanupSettings.self, from: JSONEncoder().encode(chosen)) == chosen)
+    }
+    // Opus 5.5 Fast is still offered and stays selected.
+    let fast = try load(saved("claude-opus-5-5", #"{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"max_tokens":2048,"speed":"fast"}"#))
+    #expect(ModelCatalog.cleanupChoice(for: fast)?.id == "claude-opus-5-5-fast" && fast.timeoutSeconds == 9)
+}

@@ -11,13 +11,13 @@ category: Guides
 | --- | --- | --- |
 | Transcription | Nemotron 3.5 Transcribe | DeepInfra |
 | Fallback transcription | Whisper Large v3 Turbo | DeepInfra |
-| Cleanup | Claude Sonnet 5.5 (GLM 5.3 Flash until you add an Anthropic key) | Anthropic |
+| Cleanup | Claude Sonnet 5.6 (GLM 5.3 Flash until you add an Anthropic key) | Anthropic |
 
 Pick another model from the menu in **Settings → Transcription** or **Settings → Cleanup**, then click **Test**. Each listed model comes with the settings it was tested with. **Custom…** takes any model ID from any provider you've added.
 
 ## Choosing a cleanup model
 
-Claude Sonnet 5.5 is the default: the least expensive Claude model that passes all of steno's cleanup checks. Claude Opus 5.5 Fast has the steadiest response times, at about four times the price. GLM 5.3 Flash on DeepInfra also passes the checks and needs only your DeepInfra key. Nemotron 3.5 Lightning is the fastest of all but misses more grammar fixes. The full list is in [How cleanup works](/docs/cleanup-internals#models).
+Claude Sonnet 5.6 is the default: the least expensive Claude model that passes all of steno's cleanup checks. Claude Opus 5.5 Fast has the steadiest response times, at about four times the price. GLM 5.3 Flash on DeepInfra also passes the checks and needs only your DeepInfra key. Nemotron 3.5 Lightning is the fastest of all but misses more grammar fixes. The full list is in [How cleanup works](/docs/cleanup-internals#models).
 
 ## Fallback transcription
 

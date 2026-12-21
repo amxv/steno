@@ -35,20 +35,26 @@ private func claude(_ id: String) throws -> ModelCatalog.CleanupChoice { try #re
 
 @Test func claudeChoicesUseTheDocumentedRequestSettings() throws {
     func thinking(_ id: String) throws -> JSONValue? { try claude(id).extraBody["thinking"] }
-    #expect(try thinking("claude-opus-5-5") == .object(["type": .string("adaptive")]))
+    #expect(try thinking("claude-opus-5-6") == .object(["type": .string("adaptive")]))
     #expect(try thinking("claude-opus-5-5-fast") == .object(["type": .string("adaptive")]))
-    #expect(try thinking("claude-sonnet-5-5") == .object(["type": .string("between_tools")]))
+    #expect(try thinking("claude-sonnet-5-6") == .object(["type": .string("adaptive")]))
     #expect(try thinking("claude-haiku-5-5") == .object(["type": .string("disabled")]))
-    for id in ["claude-opus-5-5", "claude-opus-5-5-fast", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+    for id in ["claude-opus-5-6", "claude-opus-5-5-fast", "claude-sonnet-5-6", "claude-haiku-5-5"] {
         let choice = try claude(id)
         #expect(choice.extraBody["output_config"] == .object(["effort": .string("low")]))
         #expect(choice.provider.kind == .anthropic)
         #expect(choice.extraBody["temperature"] == nil)
     }
     #expect(try claude("claude-opus-5-5-fast").extraBody["speed"] == .string("fast"))
-    #expect(try claude("claude-opus-5-5").extraBody["speed"] == nil)
-    #expect(try claude("claude-opus-5-5").extraBody["max_tokens"] == .number(2048))
-    #expect(try claude("claude-sonnet-5-5").extraBody["max_tokens"] == .number(1024))
+    #expect(try claude("claude-opus-5-5-fast").model == "claude-opus-5-5")
+    #expect(try claude("claude-opus-5-6").extraBody["speed"] == nil)
+    #expect(try claude("claude-opus-5-6").extraBody["max_tokens"] == .number(2048))
+    // Opus 5.5 is offered in fast mode only; Opus 5.6 and Sonnet 5.6 don't accept `speed`.
+    #expect(ModelCatalog.cleanup.filter { $0.provider == .anthropic }.map(\.id)
+            == ["claude-opus-5-6", "claude-opus-5-5-fast", "claude-sonnet-5-6", "claude-haiku-5-5"])
+    #expect(try claude("claude-sonnet-5-6").extraBody["speed"] == nil)
+    #expect(try claude("claude-sonnet-5-6").extraBody["max_tokens"] == .number(2048))
+    #expect(ModelCatalog.defaultCleanup.id == "claude-sonnet-5-6")
 }
 
 @Test func anthropicRequestFollowsTheMessagesContract() async throws {
@@ -166,7 +172,7 @@ private func claude(_ id: String) throws -> ModelCatalog.CleanupChoice { try #re
     let refused = CleanupClient(onUsage: { reported.set($0) }) {
         reply($0, #"{"content":[],"stop_reason":"refusal","usage":{"input_tokens":40,"output_tokens":2,"cache_read_input_tokens":2052}}"#)
     }
-    let settings = try claude("claude-sonnet-5-5").applied(to: CleanupSettings())
+    let settings = try claude("claude-sonnet-5-6").applied(to: CleanupSettings())
     await #expect(throws: ProviderError.self) {
         try await refused.complete("hi", target: target, provider: .anthropic, apiKey: "k", settings: settings)
     }

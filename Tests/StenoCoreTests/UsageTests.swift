@@ -32,6 +32,16 @@ private var prices: PriceBook {
                            inputTokens: 1_000_000, outputTokens: 1_000_000, cacheWriteTokens: 1_000_000, cacheReadTokens: 1_000_000)
     // $4 input + $20 output + $5 cache write (1.25x) + $0.20 cache read.
     #expect(abs((PriceBook().cost(opus) ?? 0) - 29.2) < 1e-9)
+    // Opus 5.6 costs the same; usage from before it replaced standard Opus 5.5 keeps its price.
+    var newer = opus
+    newer.model = "claude-opus-5-6"
+    #expect(abs((PriceBook().cost(newer) ?? 0) - 29.2) < 1e-9)
+    // Both Sonnets: $2 input + $10 output + $2.50 cache write + $0.10 cache read.
+    for model in ["claude-sonnet-5-5", "claude-sonnet-5-6"] {
+        var sonnet = opus
+        sonnet.model = model
+        #expect(abs((PriceBook().cost(sonnet) ?? 0) - 14.6) < 1e-9)
+    }
     var fast = opus
     fast.fast = true
     #expect(abs((PriceBook().cost(fast) ?? 0) - 58.4) < 1e-9)
@@ -85,11 +95,11 @@ private var prices: PriceBook {
         UsageRecord(date: now.addingTimeInterval(-3000), task: .speech, providerID: "deepinfra", providerKind: .openAI,
                     model: "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B", audioSeconds: 30, words: 40),
         UsageRecord(date: now.addingTimeInterval(-3600), task: .cleanup, providerID: "anthropic", providerKind: .anthropic,
-                    model: "claude-sonnet-5-5", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000),
+                    model: "claude-sonnet-5-6", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000),
         UsageRecord(date: now.addingTimeInterval(-3000), task: .cleanup, providerID: "anthropic", providerKind: .anthropic,
-                    model: "claude-sonnet-5-5", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000)
+                    model: "claude-sonnet-5-6", inputTokens: 300, outputTokens: 100, cacheWriteTokens: 2000)
     ]
-    let sonnet = try #require(ModelCatalog.cleanup(id: "claude-sonnet-5-5")).applied(to: CleanupSettings())
+    let sonnet = try #require(ModelCatalog.cleanup(id: "claude-sonnet-5-6")).applied(to: CleanupSettings())
     let comparison = try #require(ModelComparison(records: records, prices: book, transcription: TranscriptionSettings().primary,
                                                   cleanup: sonnet, now: now))
     let profile = comparison.profile
@@ -103,10 +113,13 @@ private var prices: PriceBook {
     #expect(comparison.speech.first { $0.current }?.id == TranscriptionSettings.defaultModel)
     // The current model's estimate matches what was actually spent.
     let spent = records.filter { $0.task == .cleanup }.compactMap { PriceBook().cost($0) }.reduce(0, +)
-    #expect(abs((monthly(comparison.cleanup, "claude-sonnet-5-5") ?? 0) - spent * month) < 1e-9)
-    // Fast mode doubles Opus; GLM uses its token prices on the same tokens.
-    let opus = try #require(monthly(comparison.cleanup, "claude-opus-5-5"))
+    #expect(abs((monthly(comparison.cleanup, "claude-sonnet-5-6") ?? 0) - spent * month) < 1e-9)
+    // At Opus 5.6's rates: 600 input at $4, 4,000 cache write at $5 and 200 output at $20 per
+    // million is $0.0264. Fast mode doubles it; GLM uses its token prices on the same tokens.
+    let opus = 0.0264 * month
+    #expect(abs((monthly(comparison.cleanup, "claude-opus-5-6") ?? 0) - opus) < 1e-9)
     #expect(abs((monthly(comparison.cleanup, "claude-opus-5-5-fast") ?? 0) - opus * 2) < 1e-9)
+    #expect(!comparison.cleanup.contains { ["claude-opus-5-5", "claude-sonnet-5-5"].contains($0.id) })
     #expect(abs((monthly(comparison.cleanup, "glm-5.3-flash") ?? 0) - (4600 * 0.15 + 200 * 0.5) / 1e6 * month) < 1e-12)
     // Unpriced models sort last, cheapest first otherwise.
     let prices = comparison.cleanup.map(\.monthly)

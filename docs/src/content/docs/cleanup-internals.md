@@ -34,9 +34,9 @@ A reply is rejected if it is empty, contains a `<transcript>` or `<screen_terms>
 
 | Model | Provider | Request settings | Timeout |
 | --- | --- | --- | --- |
-| Claude Sonnet 5.5 (default) | Anthropic | thinking `between_tools`, effort low | 10 s |
-| Claude Opus 5.5 | Anthropic | adaptive thinking, effort low | 15 s |
-| Claude Opus 5.5 Fast | Anthropic | as Opus 5.5, fast mode (billed at twice the rate) | 12 s |
+| Claude Sonnet 5.6 (default) | Anthropic | adaptive thinking, effort low | 10 s |
+| Claude Opus 5.6 | Anthropic | adaptive thinking, effort low | 15 s |
+| Claude Opus 5.5 Fast | Anthropic | adaptive thinking, effort low, fast mode (billed at twice the rate) | 12 s |
 | Claude Haiku 5.5 | Anthropic | thinking off | 8 s |
 | GLM 5.3 Flash (without an Anthropic key) | DeepInfra | reasoning off | 6 s |
 | Nemotron 3.5 Lightning, GLM 5.3, DeepSeek V4.1 Flash, DeepSeek V4 Flash, Inkling 2 Small and Mini, Nemotron 3.5 Super VL, Nemotron 3 Ultra, Kimi K3.1 Pro, MiMo V2.6 Flash and Pro | DeepInfra | reasoning off or low | 6 to 12 s |

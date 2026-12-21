@@ -24,8 +24,11 @@ public struct PriceBook: Codable, Sendable, Equatable {
     public init() {}
 
     /// Anthropic's published per-million-token rates. Fast mode costs twice as much.
+    /// Models that left the catalog stay here, so their logged usage keeps its price.
     public static let anthropic: [String: Price] = [
+        "claude-opus-5-6": .init(inputPerMillion: 4, outputPerMillion: 20, cacheReadPerMillion: 0.20),
         "claude-opus-5-5": .init(inputPerMillion: 4, outputPerMillion: 20, cacheReadPerMillion: 0.20),
+        "claude-sonnet-5-6": .init(inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.10),
         "claude-sonnet-5-5": .init(inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.10),
         "claude-haiku-5-5": .init(inputPerMillion: 0.10, outputPerMillion: 0.50, cacheReadPerMillion: 0.01)
     ]

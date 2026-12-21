@@ -48,9 +48,8 @@ public enum ModelCatalog {
         CleanupChoice(id: id, name: name, provider: .deepInfra, model: model, extraBody: extraBody, timeoutSeconds: timeout)
     }
 
-    /// Request settings per Claude model, from the Messages API docs: Opus 5.5 can't
-    /// turn thinking off, Sonnet 5.5's lowest setting is `between_tools`, and
-    /// Haiku 5.5 accepts `disabled` at effort `high` or below. Sampling parameters
+    /// Request settings per Claude model, from the Messages API docs: Opus 5.6, Opus 5.5
+    /// and Sonnet 5.6 can't turn thinking off and accept only `adaptive`, and Haiku 5.5 accepts `disabled` at effort `high` or below. Sampling parameters
     /// are omitted. `max_tokens` is the floor for each request.
     private static func claude(_ id: String, _ name: String, _ model: String, thinking: String, maxTokens: Int,
                                fast: Bool = false, timeout: Double) -> CleanupChoice {
@@ -80,10 +79,10 @@ public enum ModelCatalog {
         deepInfra("kimi-k3.1-pro", "Kimi K3.1 Pro", "moonshotai/Kimi-K3.1-Pro", timeout: 12),
         deepInfra("mimo-v2.6-flash", "MiMo V2.6 Flash", "XiaomiMiMo/MiMo-V2.6-Flash"),
         deepInfra("mimo-v2.6-pro", "MiMo V2.6 Pro", "XiaomiMiMo/MiMo-V2.6-Pro", timeout: 12),
-        claude("claude-opus-5-5", "Claude Opus 5.5", "claude-opus-5-5", thinking: "adaptive", maxTokens: 2048, timeout: 15),
+        claude("claude-opus-5-6", "Claude Opus 5.6", "claude-opus-5-6", thinking: "adaptive", maxTokens: 2048, timeout: 15),
         claude("claude-opus-5-5-fast", "Claude Opus 5.5 Fast", "claude-opus-5-5", thinking: "adaptive", maxTokens: 2048,
                fast: true, timeout: 12),
-        claude("claude-sonnet-5-5", "Claude Sonnet 5.5", "claude-sonnet-5-5", thinking: "between_tools", maxTokens: 1024, timeout: 10),
+        claude("claude-sonnet-5-6", "Claude Sonnet 5.6", "claude-sonnet-5-6", thinking: "adaptive", maxTokens: 2048, timeout: 10),
         claude("claude-haiku-5-5", "Claude Haiku 5.5", "claude-haiku-5-5", thinking: "disabled", maxTokens: 1024, timeout: 8)
     ]
 
@@ -91,7 +90,7 @@ public enum ModelCatalog {
 
     /// The default cleanup model: the cheapest Claude model that passes the full
     /// committed live corpus.
-    public static var defaultCleanup: CleanupChoice { cleanup(id: "claude-sonnet-5-5")! }
+    public static var defaultCleanup: CleanupChoice { cleanup(id: "claude-sonnet-5-6")! }
 
     /// Used instead of a Claude model while no Anthropic key is saved, so cleanup
     /// keeps working with only the DeepInfra key. It passes the full corpus too.
