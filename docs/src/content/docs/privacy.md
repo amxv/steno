@@ -38,7 +38,7 @@ Everything stays in your user Library, in **Application Support → steno**:
 
 - **Settings, dictionary and custom instructions.**
 - **History**: your last 50 dictations, raw and final text. **Recent → Clear History** removes them.
-- **Screen recordings**: the 20 newest in `~/Movies/steno`, with the names of what you clicked. steno never notes what you type, and names nothing you click in password managers.
+- **Screen recordings**: the 20 newest in `~/Movies/steno`, with the names of what you clicked. Where an app gives no name, as in the pages of most browsers, steno reads the text beside the click from the recording, on your Mac. It never notes your keystrokes, and names nothing you click in password managers.
 - **Usage**: counts and costs per request for the Usage pane, with no text, for 60 days.
 
 Provider keys and the Claude Console session are in your login Keychain, never in files or logs. Audio started with the audio shortcut stays on your Mac, in `~/Music/steno`, which keeps the ten newest recordings. A temporary dictation recording is deleted after delivery, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.

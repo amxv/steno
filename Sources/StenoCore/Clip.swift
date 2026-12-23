@@ -14,10 +14,16 @@ public struct Clip: Sendable {
             public let at: Double
             public let area: Area
         }
+        /// Where the user clicked, in pixels of the video. Absent when there was no click.
+        public struct Click: Decodable, Sendable {
+            public let at, x, y: Double
+        }
         public let started_at: Double
         public let seconds: Double
         public let audio: [String]
         public let flickers: [Flicker]
+        public let scale: Double?
+        public let clicks: [Click]?
     }
 
     /// What steno knows about a clip and the recorder does not. Times are seconds in the video.

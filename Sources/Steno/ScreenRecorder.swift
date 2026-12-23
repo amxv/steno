@@ -29,7 +29,7 @@ final class ScreenRecorder {
     private var ticker: Timer?
     private var began = Date.now
     private var discarding = false
-    private var transcription: Task<Void, Never>?
+    private var completion: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -53,7 +53,7 @@ final class ScreenRecorder {
     /// kine finishes the clip on its own after steno is gone.
     func quit() {
         process?.interrupt()
-        transcription?.cancel()
+        completion?.cancel()
     }
 
     func remindHowToStop() {
@@ -157,11 +157,18 @@ final class ScreenRecorder {
 
     private func finish(_ clip: Clip, microphone: Bool) throws {
         let timeline = try clip.timeline()
-        let named = (clicks?.clicks ?? []).compactMap { click -> Clip.Notes.Click? in
+        var unnamed: [Int: UnnamedClick] = [:]
+        var notes = Clip.Notes()
+        for click in clicks?.clicks ?? [] {
             let at = click.time.timeIntervalSince1970 - timeline.started_at
-            return (0...timeline.seconds).contains(at) ? .init(at: at, on: click.on, right: click.right) : nil
+            guard (0...timeline.seconds).contains(at) else { continue }
+            let on = switch click.on {
+            case .named(let name): name
+            case .unnamed(let what): what.described(by: nil)
+            }
+            if case .unnamed(let what) = click.on { unnamed[notes.clicks.count] = what }
+            notes.clicks.append(.init(at: at, on: on, right: click.right))
         }
-        let notes = Clip.Notes(clicks: named)
         try clip.save(notes)
         last = clip
         Clip.prune()
@@ -169,17 +176,30 @@ final class ScreenRecorder {
         reset()
         hud.show(.toast("Copied, \(Clip.clock(timeline.seconds))"))
         log.info("Screen clip saved, \(timeline.seconds, privacy: .public) s")
-        if microphone, let track = timeline.audio.firstIndex(of: "microphone") {
-            transcribe(clip, track: track, timeline: timeline, notes: notes, copied: copied)
+        let track = microphone ? timeline.audio.firstIndex(of: "microphone") : nil
+        if track != nil || !unnamed.isEmpty {
+            complete(clip, track: track, timeline: timeline, notes: notes, unnamed: unnamed, copied: copied)
         }
     }
 
-    /// The path is ready at once. The words follow, and replace the text on the clipboard unless
-    /// the user has copied something else since.
-    private func transcribe(_ clip: Clip, track: Int, timeline: Clip.Timeline, notes: Clip.Notes, copied: Int) {
+    /// The path is ready at once. What was clicked and said follows, and replaces the text on the
+    /// clipboard unless the user has copied something else since.
+    private func complete(_ clip: Clip, track: Int?, timeline: Clip.Timeline, notes: Clip.Notes,
+                          unnamed: [Int: UnnamedClick], copied: Int) {
         let pipeline = model.transcriptionPipeline
-        transcription = Task {
+        completion = Task {
             var notes = notes
+            var copied = copied
+            if !unnamed.isEmpty {
+                await name(unnamed, of: clip, timeline: timeline, in: &notes)
+                do { try clip.save(notes) } catch {
+                    log.error("Clip notes failed: \(error.localizedDescription, privacy: .public)")
+                }
+                if NSPasteboard.general.changeCount == copied {
+                    copied = copy(clip.text(timeline, notes: notes, speech: track == nil ? .none : .pending))
+                }
+            }
+            guard let track else { return }
             var speech = Clip.Speech.done
             do {
                 notes.speech = try await ClipTranscriber.transcribe(clip.video, track: track, pipeline: pipeline)
@@ -196,6 +216,18 @@ final class ScreenRecorder {
             guard state == .idle else { return }
             if case .failed(let why) = speech { hud.show(.error("Copied without your words. \(why)")) }
             else if !notes.speech.isEmpty { hud.show(.toast("Copied with your words")) }
+        }
+    }
+
+    /// Reads the text around each click from the video, at the place the recorder noted.
+    private func name(_ unnamed: [Int: UnnamedClick], of clip: Clip, timeline: Clip.Timeline, in notes: inout Clip.Notes) async {
+        for (index, what) in unnamed {
+            let click = notes.clicks[index]
+            guard let place = (timeline.clicks ?? []).min(by: { abs($0.at - click.at) < abs($1.at - click.at) }),
+                  abs(place.at - click.at) < 0.1,
+                  let text = try? await ClickText.read(clip.video, at: place.at, point: CGPoint(x: place.x, y: place.y),
+                                                       scale: timeline.scale ?? 1) else { continue }
+            notes.clicks[index] = .init(at: click.at, on: what.described(by: text), right: click.right)
         }
     }
 

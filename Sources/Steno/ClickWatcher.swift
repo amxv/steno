@@ -1,12 +1,13 @@
 import AppKit
 import ApplicationServices
+import StenoCore
 
 /// Notes what the user clicks while the screen is recorded, by the name Accessibility gives it,
-/// so that "this button" means something to an agent. It never reads what is typed.
+/// so that "this button" means something to an agent. It never asks for what is in a field.
 final class ClickWatcher {
     struct Click: Sendable {
         let time: Date
-        let on: String
+        let on: ClickedElement
         let right: Bool
     }
 
@@ -30,7 +31,7 @@ final class ClickWatcher {
         let before = reading
         // Look now, the click may close what was clicked. Only storing waits for the click before.
         reading = Task {
-            let on = await ClickedElement.describe(at: point)
+            let on = await ClickedElement.find(at: point)
             await before?.value
             if let on { clicks.append(Click(time: time, on: on, right: right)) }
         }
@@ -42,14 +43,20 @@ final class ClickWatcher {
     }
 }
 
-nonisolated enum ClickedElement {
+nonisolated enum ClickedElement: Sendable {
+    case named(String)
+    /// The picture may still tell what it was.
+    case unnamed(UnnamedClick)
+
     private static let actionable: Set<String> = [
         kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole,
         kAXMenuBarItemRole, kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXSliderRole, kAXDisclosureTriangleRole,
         "AXLink", "AXTab", "AXSwitch"
     ]
+    /// The words in these are the user's own.
+    private static let fields: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
 
-    @concurrent static func describe(at point: CGPoint) async -> String? {
+    @concurrent static func find(at point: CGPoint) async -> ClickedElement? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.2)
         var found: AXUIElement?
@@ -59,7 +66,7 @@ nonisolated enum ClickedElement {
         AXUIElementGetPid(first, &pid)
         guard pid != getpid(), let app = NSRunningApplication(processIdentifier: pid) else { return nil }
         let name = app.localizedName ?? "an app"
-        guard !ScreenContextCapture.excludedApps.contains(app.bundleIdentifier ?? "") else { return "something in \(name)" }
+        guard !ScreenContextCapture.excludedApps.contains(app.bundleIdentifier ?? "") else { return .named("something in \(name)") }
         var element: AXUIElement? = first
         var label: String?
         for _ in 0..<6 {
@@ -70,14 +77,23 @@ nonisolated enum ClickedElement {
             label = label ?? self.label(current, role: role)
             if actionable.contains(role) {
                 let kind = text(current, kAXRoleDescriptionAttribute) ?? "control"
-                return label.map { "\"\($0)\" \(kind) in \(name)" } ?? "a \(kind) in \(name)"
+                if let label { return .named("\"\(label)\" \(kind) in \(name)") }
+                if fields.contains(role) { return .named("a \(kind) in \(name)") }
+                return .unnamed(.init(kind: kind, app: name, window: window(of: first)))
             }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
                   let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
             element = (parent as! AXUIElement)
         }
-        return label.map { "\"\($0)\" in \(name)" } ?? "somewhere in \(name)"
+        return label.map { .named("\"\($0)\" in \(name)") } ?? .unnamed(.init(kind: nil, app: name, window: window(of: first)))
+    }
+
+    private static func window(of element: AXUIElement) -> String? {
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        return text(window as! AXUIElement, kAXTitleAttribute).map { $0.shortened() }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// What names an element. Of values only plain labels count, never what is in a field.
@@ -85,9 +101,7 @@ nonisolated enum ClickedElement {
         var names = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute]
         if role == kAXStaticTextRole { names.append(kAXValueAttribute) }
         for name in names {
-            guard let words = text(element, name)?.split(whereSeparator: \.isWhitespace).joined(separator: " "),
-                  !words.isEmpty else { continue }
-            return words.count > 60 ? words.prefix(59) + "…" : words
+            if let words = text(element, name)?.shortened(), !words.isEmpty { return words }
         }
         return nil
     }
