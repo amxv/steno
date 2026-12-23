@@ -7,8 +7,6 @@ import StenoCore
 final class ClickWatcher {
     struct Click: Sendable {
         let time: Date
-        /// From the top left of the first display.
-        let point: CGPoint
         let on: ClickedElement
         let right: Bool
     }
@@ -35,7 +33,7 @@ final class ClickWatcher {
         reading = Task {
             let on = await ClickedElement.find(at: point)
             await before?.value
-            if let on { clicks.append(Click(time: time, point: point, on: on, right: right)) }
+            if let on { clicks.append(Click(time: time, on: on, right: right)) }
         }
     }
 

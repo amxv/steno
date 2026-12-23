@@ -11,7 +11,7 @@ category: Operations
 | --- | --- | --- |
 | You start dictation | Your transcription provider, and your cleanup provider if it is another one | A short bundled speech clip to the first, and a free request to open the second's connection. Your speech stays on the Mac until you stop. |
 | You finish dictation | Your transcription provider, and the fallback if it's on | The recording, with long pauses shortened. |
-| You finish a screen recording | Your transcription provider, and the fallback if it's on | Your microphone, phrase by phrase, without the silence. The picture and system audio stay on the Mac. |
+| You finish a screen recording | Your transcription provider, and the fallback if it's on | Your microphone, phrase by phrase, without the silence. The picture and system audio stay on the Mac. If cleanup is on, what you said then goes to your cleanup provider, as with a dictation. |
 | Cleanup runs | Your cleanup provider | The transcript, the destination app's name, formatting rules, your dictionary terms, your custom instructions and, with screen context on, the screen context below. |
 | Once a day | GitHub | A check for a newer release. |
 | With the Claude balance connected | platform.claude.com only | Your Console session, to read the balance. |

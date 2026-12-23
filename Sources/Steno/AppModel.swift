@@ -156,6 +156,16 @@ final class AppModel: ObservableObject {
         return ((try? await secrets.key(for: config.providerID)) ?? nil) == nil
     }
 
+    /// Cleans what was said in a screen recording. The phrases stay as they were heard if cleanup is
+    /// off, fails or loses track of them.
+    func clean(_ phrases: [Clip.Notes.Phrase]) async -> [Clip.Notes.Phrase] {
+        guard settings.cleanup.enabled, !phrases.isEmpty,
+              let reply = try? await clean(ClipSpeech.marked(phrases), target: CleanupTarget(name: "a coding agent", style: .plain),
+                                           instructions: ClipSpeech.rule + "\n" + settings.cleanup.customInstructions)
+        else { return phrases }
+        return ClipSpeech.unmarked(reply.result.text, of: phrases) ?? phrases
+    }
+
     /// Cleans with the saved cleanup model, or with `choice` for this call only.
     /// Without an Anthropic key, a Claude model is replaced by
     /// `ModelCatalog.keylessCleanup` on DeepInfra. `config` is what actually ran.

@@ -59,6 +59,7 @@ These read clips that the user recorded with the screen shortcut. `<clip>` is a 
 | Command | Does |
 | --- | --- |
 | `steno clips list` | Clips with their length and folder, newest first. |
+| `steno clips text [<clip>] [--json]` | What the user said, cleaned up, and what they clicked, with times: the text that steno copies. Waits up to a minute if it is still being transcribed. |
 | `steno clips show [<clip>] [--json]` | What the user said and clicked, where and when the screen changed, what flickered, and the stills, on one timeline. `--json` prints the recorder's timeline alone. |
 | `steno clips sheet [<clip>] <picture.png>` | Up to 20 stills on one picture, and their times. |
 | `steno clips frame [<clip>] --at <seconds> <picture.png>` | One moment as a full-size picture. |

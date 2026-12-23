@@ -6,14 +6,13 @@ public struct Clip: Sendable {
     public static let library = URL.moviesDirectory.appending(path: "steno", directoryHint: .isDirectory)
     /// Saving keeps only this many clips in the library, the newest.
     public static let kept = 20
-    /// Follows the name of a click that the video can't show.
-    public static let elsewhere = ", on another display, not in the video"
 
     /// The parts of timeline.json that steno uses.
     public struct Timeline: Decodable, Sendable {
-        public struct Flicker: Decodable, Sendable {
-            public struct Area: Decodable, Sendable, Hashable { public let x, y, w, h: Int }
+        public struct Flicker: Codable, Sendable {
+            public struct Area: Codable, Sendable, Hashable { public let x, y, w, h: Int }
             public let at: Double
+            public let seconds: Double
             public let area: Area
         }
         /// Where the user clicked, in pixels of the video. Absent when there was no click.
@@ -24,8 +23,17 @@ public struct Clip: Sendable {
         public let seconds: Double
         public let audio: [String]
         public let flickers: [Flicker]
-        public let scale: Double?
+        /// Which display the video shows from when on, with its pixels in a point.
+        public struct Shown: Decodable, Sendable {
+            public let at, scale: Double
+        }
+        private let scale: Double?
+        private let displays: [Shown]?
         public let clicks: [Click]?
+
+        public func scale(at time: Double) -> Double {
+            displays?.last { $0.at <= time }?.scale ?? scale ?? 1
+        }
     }
 
     /// What steno knows about a clip and the recorder does not. Times are seconds in the video.
@@ -42,9 +50,26 @@ public struct Clip: Sendable {
             public let right: Bool
             public init(at: Double, on: String, right: Bool) { self.at = at; self.on = on; self.right = right }
         }
+        /// `none` without a microphone, `pending` until the words are in `speech`.
+        public enum SpeechState: String, Codable, Sendable { case none, pending, done, failed }
         public var speech: [Phrase]
         public var clicks: [Click]
-        public init(speech: [Phrase] = [], clicks: [Click] = []) { self.speech = speech; self.clicks = clicks }
+        public var speechState: SpeechState
+        public var speechError: String?
+        public init(speech: [Phrase] = [], clicks: [Click] = [], speechState: SpeechState = .done, speechError: String? = nil) {
+            self.speech = speech
+            self.clicks = clicks
+            self.speechState = speechState
+            self.speechError = speechError
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            speech = try c.decodeIfPresent([Phrase].self, forKey: .speech) ?? []
+            clicks = try c.decodeIfPresent([Click].self, forKey: .clicks) ?? []
+            speechState = try c.decodeIfPresent(SpeechState.self, forKey: .speechState) ?? .done
+            speechError = try c.decodeIfPresent(String.self, forKey: .speechError)
+        }
     }
 
     public let folder: URL
@@ -53,6 +78,10 @@ public struct Clip: Sendable {
 
     public func timeline() throws -> Timeline {
         try JSONDecoder().decode(Timeline.self, from: Data(contentsOf: folder.appending(path: "timeline.json")))
+    }
+
+    public func notes() throws -> Notes {
+        try JSONDecoder().decode(Notes.self, from: Data(contentsOf: folder.appending(path: "notes.json")))
     }
 
     public func save(_ notes: Notes) throws {
@@ -90,15 +119,13 @@ public struct Clip: Sendable {
         return FileManager.default.fileExists(atPath: folder.appending(path: "timeline.json").path) ? Clip(folder: folder) : nil
     }
 
-    public enum Speech: Sendable { case none, pending, done, failed(String) }
-
     /// What goes on the clipboard: enough for an agent that has never heard of steno.
-    public func text(_ timeline: Timeline, notes: Notes, speech: Speech) -> String {
+    public func text(_ timeline: Timeline, notes: Notes) -> String {
         var lines = ["Screen recording, \(Self.clock(timeline.seconds))", folder.path(percentEncoded: false).trimmingSuffix("/"),
                      "Look closer with `steno clips show \(folder.lastPathComponent)`, see `steno help clips`."]
-        switch speech {
-        case .pending: lines.append("What I say in it is still being transcribed and will be in notes.json.")
-        case .failed(let why): lines.append("What I say in it could not be transcribed: \(why)")
+        switch notes.speechState {
+        case .pending: lines.append("What I say in it is still being transcribed. Get it with `steno clips text \(folder.lastPathComponent)`.")
+        case .failed: lines.append("What I say in it could not be transcribed: \(notes.speechError ?? "unknown error")")
         case .none, .done: break
         }
         var events = notes.speech.map { ($0.at, $0.text) }

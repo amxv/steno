@@ -4,7 +4,7 @@ import StenoCore
 
 /// Turns the microphone track of a clip into phrases with times, using the dictation providers.
 enum ClipTranscriber {
-    private static let together = 4
+    private static let together = 8
 
     static func transcribe(_ video: URL, track: Int, pipeline: TranscriptionPipeline) async throws -> [Clip.Notes.Phrase] {
         let samples = try await ClipAudio.samples(of: video, track: track)

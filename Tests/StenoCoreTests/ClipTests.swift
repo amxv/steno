@@ -44,12 +44,12 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     let timeline = try JSONDecoder().decode(Clip.Timeline.self, from: Data("""
     {"started_at": 1.5, "seconds": 62.4, "audio": ["system", "microphone"], "flickers": [
       {"at": 8.2, "seconds": 0.03, "area": {"x": 0, "y": 0, "w": 32, "h": 16}},
-      {"at": 1.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}, {"at": 2.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}},
-      {"at": 3.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}], "more": 1}
+      {"at": 1.0, "seconds": 0.03, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}, {"at": 2.0, "seconds": 0.03, "area": {"x": 90, "y": 0, "w": 16, "h": 16}},
+      {"at": 3.0, "seconds": 0.03, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}], "more": 1}
     """.utf8))
     let notes = Clip.Notes(speech: [.init(at: 3.9, text: "When I open this,"), .init(at: 9, text: "it flickers.")],
                            clicks: [.init(at: 7.1, on: "\"Settings\" button in goldengoose", right: false)])
-    #expect(clip.text(timeline, notes: notes, speech: .done) == """
+    #expect(clip.text(timeline, notes: notes) == """
     Screen recording, 1:02
     /tmp/my clips/2026-12-23-143900
     Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
@@ -59,8 +59,10 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     0:08  [something flickered]
     0:09  it flickers.
     """)
+    let waiting = clip.text(timeline, notes: .init(speechState: .pending))
+    #expect(waiting.contains("still being transcribed. Get it with `steno clips text 2026-12-23-143900`."))
     let bare = clip.text(try JSONDecoder().decode(Clip.Timeline.self, from: Data(#"{"started_at":1,"seconds":5,"audio":[],"flickers":[]}"#.utf8)),
-                         notes: .init(), speech: .none)
+                         notes: .init(speechState: .none))
     #expect(bare.split(separator: "\n").count == 3)
 }
 
@@ -155,4 +157,23 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     #expect(try await ClickText.read(picture, point: .init(x: 830 * scale, y: 96 * scale), scale: scale) == .on("Publish draft"))
     #expect(try await ClickText.read(picture, point: .init(x: 820 * scale, y: 640 * scale), scale: scale) == .near("Archive"))
     #expect(try await ClickText.read(picture, point: .init(x: 200 * scale, y: 350 * scale), scale: scale) == nil)
+}
+
+@Test func cleanedPhrasesKeepTheirTimes() {
+    let phrases: [Clip.Notes.Phrase] = [.init(at: 0.3, text: "Um, when I open this,"), .init(at: 2, text: "Uh."), .init(at: 4.5, text: "it blinks.")]
+    #expect(ClipSpeech.marked(phrases) == "[1] Um, when I open this, [2] Uh. [3] it blinks.")
+    #expect(ClipSpeech.unmarked("[1] When I open this, [2] [3] it\nblinks.", of: phrases)
+        == [.init(at: 0.3, text: "When I open this,"), .init(at: 4.5, text: "it blinks.")])
+    for broken in ["[1] When I open this, it blinks.", "[2] a [1] b [3] c", "[1] a [2] b [3] c [4] d", "Sure! [1] a [2] b [3] c", "no marks"] {
+        #expect(ClipSpeech.unmarked(broken, of: phrases) == nil)
+    }
+}
+
+@Test func notesOfEarlierVersionsAreRead() throws {
+    let old = try JSONDecoder().decode(Clip.Notes.self, from: Data(#"{"speech":[{"at":1,"text":"Hello"}],"clicks":[]}"#.utf8))
+    #expect(old.speechState == .done && old.speech.count == 1)
+    let timeline = try JSONDecoder().decode(Clip.Timeline.self, from: Data("""
+    {"started_at":1,"seconds":5,"audio":[],"flickers":[],"scale":1,"displays":[{"at":0,"scale":1},{"at":3,"scale":1.2}]}
+    """.utf8))
+    #expect(timeline.scale(at: 2) == 1 && timeline.scale(at: 4) == 1.2)
 }

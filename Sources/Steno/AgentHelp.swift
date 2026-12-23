@@ -22,7 +22,7 @@ nonisolated enum AgentHelp {
       models                  transcription and cleanup model IDs
 
     Look at screen recordings
-      clips                   what happened in a clip the user recorded: list, show, sheet, frame, assert
+      clips                   what happened in a clip the user recorded: text, show, sheet, frame, assert, list
 
     Record audio
       record                  record an M4A with the running app and print its path
@@ -149,6 +149,7 @@ nonisolated enum AgentHelp {
         """,
         "clips": """
         steno clips list
+        steno clips text [<clip>] [--json]
         steno clips show [<clip>] [--json]
         steno clips sheet [<clip>] <picture.png>
         steno clips frame [<clip>] --at <seconds> <picture.png>
@@ -157,8 +158,12 @@ nonisolated enum AgentHelp {
         Screen recordings the user made with steno, usually to show you something. A clip is a folder
         in ~/Movies/steno. Give its name or path, or nothing for the latest. The 20 newest are kept.
 
-          show     one timeline of what the user said and clicked, when and where the screen changed,
-                   what flickered, and the stills. Start here.
+          text     what the user said, cleaned up, and what they clicked, with times: the same text
+                   that steno copies. If it is still being transcribed, the command waits up to a
+                   minute. With --json also the flickers and `speechState`: done, none without a
+                   microphone, failed or pending. Start here.
+          show     one timeline of all that and of when and where the screen changed, what flickered,
+                   and the stills
           sheet    all stills on one picture, with their times: the cheapest look at a whole clip
           frame    one moment as a full-size picture; times are seconds in the clip
           assert   exit status 0 if true, 3 if false
@@ -169,6 +174,7 @@ nonisolated enum AgentHelp {
         in the picture. Most agents can't open video, so look at stills and frames.
 
         Examples:
+          steno clips text
           steno clips show
           steno clips frame --at 7.4 /tmp/flicker.png
           steno clips sheet 2026-12-23-143900 /tmp/overview.png
