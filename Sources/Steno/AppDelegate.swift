@@ -4,7 +4,7 @@ import OSLog
 import StenoCore
 import SwiftUI
 
-let stenoVersion = "0.5.0"
+let stenoVersion = "0.5.1"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool

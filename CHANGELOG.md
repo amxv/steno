@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/amxv/steno/releases/tag/v0.5.1) - 2026-12-23
+
+### Fixed
+
+- A screen recording now lists a flash although something small, such as a spinner, moves elsewhere on the screen. Before, a strong spinner could hide it.
+- A spinner that starts or stops is no longer listed as a flicker.
+
 ## [0.5.0](https://github.com/amxv/steno/releases/tag/v0.5.0) - 2026-12-23
 
 ### Added
