@@ -11,6 +11,7 @@ category: Operations
 | --- | --- | --- |
 | You start dictation | Your transcription provider, and your cleanup provider if it is another one | A short bundled speech clip to the first, and a free request to open the second's connection. Your speech stays on the Mac until you stop. |
 | You finish dictation | Your transcription provider, and the fallback if it's on | The recording, with long pauses shortened. |
+| You finish a screen recording | Your transcription provider, and the fallback if it's on | Your microphone, phrase by phrase, without the silence. The picture and system audio stay on the Mac. |
 | Cleanup runs | Your cleanup provider | The transcript, the destination app's name, formatting rules, your dictionary terms, your custom instructions and, with screen context on, the screen context below. |
 | Once a day | GitHub | A check for a newer release. |
 | With the Claude balance connected | platform.claude.com only | Your Console session, to read the balance. |
@@ -37,6 +38,7 @@ Everything stays in your user Library, in **Application Support → steno**:
 
 - **Settings, dictionary and custom instructions.**
 - **History**: your last 50 dictations, raw and final text. **Recent → Clear History** removes them.
+- **Screen recordings**: the 20 newest in `~/Movies/steno`, with the names of what you clicked. steno never notes what you type, and names nothing you click in password managers.
 - **Usage**: counts and costs per request for the Usage pane, with no text, for 60 days.
 
 Provider keys and the Claude Console session are in your login Keychain, never in files or logs. Audio started with the audio shortcut stays on your Mac, in `~/Music/steno`, which keeps the ten newest recordings. A temporary dictation recording is deleted after delivery, or kept for **Retry** after a failure until your next recording. The [files reference](/docs/files) lists every file.

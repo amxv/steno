@@ -42,7 +42,10 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
 @Test func clipTextNamesThePathAndOrdersEvents() throws {
     let clip = Clip(folder: URL(filePath: "/tmp/my clips/2026-12-23-143900", directoryHint: .isDirectory))
     let timeline = try JSONDecoder().decode(Clip.Timeline.self, from: Data("""
-    {"started_at": 1.5, "seconds": 62.4, "audio": ["system", "microphone"], "flickers": [{"at": 8.2, "seconds": 0.03}], "more": 1}
+    {"started_at": 1.5, "seconds": 62.4, "audio": ["system", "microphone"], "flickers": [
+      {"at": 8.2, "seconds": 0.03, "area": {"x": 0, "y": 0, "w": 32, "h": 16}},
+      {"at": 1.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}, {"at": 2.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}},
+      {"at": 3.0, "area": {"x": 90, "y": 0, "w": 16, "h": 16}}], "more": 1}
     """.utf8))
     let notes = Clip.Notes(speech: [.init(at: 3.9, text: "When I open this,"), .init(at: 9, text: "it flickers.")],
                            clicks: [.init(at: 7.1, on: "\"Settings\" button in goldengoose", right: false)])

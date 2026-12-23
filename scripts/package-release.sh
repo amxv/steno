@@ -6,6 +6,7 @@ bundle=steno.app
 output=release
 asset=steno-macos-arm64.zip
 [[ "$(lipo -archs "$bundle/Contents/MacOS/steno")" == arm64 ]]
+[[ -x "$bundle/Contents/Helpers/kine" ]] || { echo "The build has no screen recorder. Set STENO_KINE." >&2; exit 1; }
 if LC_ALL=C grep -aFq -e "$root/" -e "$HOME/" "$bundle/Contents/MacOS/steno"; then
     echo "Executable contains a local build path" >&2
     exit 1

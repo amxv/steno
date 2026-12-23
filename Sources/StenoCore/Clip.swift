@@ -9,7 +9,11 @@ public struct Clip: Sendable {
 
     /// The parts of timeline.json that steno uses.
     public struct Timeline: Decodable, Sendable {
-        public struct Flicker: Decodable, Sendable { public let at: Double }
+        public struct Flicker: Decodable, Sendable {
+            public struct Area: Decodable, Sendable, Hashable { public let x, y, w, h: Int }
+            public let at: Double
+            public let area: Area
+        }
         public let started_at: Double
         public let seconds: Double
         public let audio: [String]
@@ -91,8 +95,9 @@ public struct Clip: Sendable {
         }
         var events = notes.speech.map { ($0.at, $0.text) }
         events += notes.clicks.map { ($0.at, "[\($0.right ? "right-clicked" : "clicked") \($0.on)]") }
-        // A few are worth a look. Many are listed by `steno clips show`.
-        if timeline.flickers.count <= 5 { events += timeline.flickers.map { ($0.at, "[something flickered]") } }
+        // What blinks in one place again and again is meant to. `steno clips show` lists all.
+        let places = Dictionary(grouping: timeline.flickers, by: \.area).values.filter { $0.count < 3 }.joined()
+        if places.count <= 5 { events += places.map { ($0.at, "[something flickered]") } }
         guard !events.isEmpty else { return lines.joined(separator: "\n") }
         lines.append("")
         lines += events.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }

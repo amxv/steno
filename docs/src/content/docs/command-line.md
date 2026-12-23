@@ -52,6 +52,20 @@ Captures exist only while developer capture is on; see [Files, settings and capt
 
 `append`, `remove` and `set` read the text from stdin when it isn't an argument. Edits take a lock shared with the app, which uses them from the next dictation.
 
+## Screen recordings
+
+These read clips that the user recorded with the screen shortcut. `<clip>` is a name from the list or a path. Without it, commands use the latest clip.
+
+| Command | Does |
+| --- | --- |
+| `steno clips list` | Clips with their length and folder, newest first. |
+| `steno clips show [<clip>] [--json]` | What the user said and clicked, where and when the screen changed, what flickered, and the stills, on one timeline. `--json` prints the recorder's timeline alone. |
+| `steno clips sheet [<clip>] <picture.png>` | Up to 20 stills on one picture, and their times. |
+| `steno clips frame [<clip>] --at <seconds> <picture.png>` | One moment as a full-size picture. |
+| `steno clips assert [<clip>] [--no-flicker] [--settles-within <seconds>]` | Exits 0 if true and 3 if false. |
+
+A command can't start a screen recording. Only the user can.
+
 ## Recording audio
 
 `steno record` asks the running app to record and save an M4A in `~/Music/steno`, the same file the audio shortcut saves, and prints its path. steno must be open. The recording uses steno's microphone permission, shows the recording indicator and includes audio from other apps when **Include system audio** is on. Nothing is transcribed, and the clipboard is left alone. The folder keeps the ten newest recordings, so copy a file elsewhere to keep it longer.

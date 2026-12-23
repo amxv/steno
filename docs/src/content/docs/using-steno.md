@@ -28,6 +28,30 @@ Press **fn** and **Control** together and let go to start a local recording, in 
 
 If you started with **fn**, you can finish with the audio shortcut to save the recording instead of sending it for transcription. The usual ten-minute limit and pause shortening apply. Both actions are also available in the waveform menu.
 
+## Show something to a coding agent
+
+Press **fn** and **Shift** together and let go to record the display your pointer is on, with your microphone and system audio. Talk while you show what you mean, then press fn-Shift again to stop. The clip's path is on your clipboard at once, and what you said and clicked follows a moment later, with times:
+
+```text
+Screen recording, 0:14
+/Users/you/Movies/steno/2026-12-23-143900
+Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
+
+0:03  When I open this menu,
+0:07  [clicked "Settings" button in goldengoose]
+0:09  it flickers for a moment.
+```
+
+Paste it into your agent's chat. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
+
+- **The indicator shows the time** and isn't in the video. Neither is the pointer.
+- **Dictation is off** meanwhile, because the clip already has your words. Sound isn't muted, so you can hear the app you show. Headphones keep it out of your microphone.
+- **Esc belongs to the app you show.** To throw a recording away, choose **Discard Screen Recording** in the menu.
+- **Copy Last Video** in the menu copies the MP4 itself, for a chat with people.
+- A recording stops after 20 minutes. steno keeps the 20 newest in `~/Movies/steno` and deletes older ones.
+
+This needs **Screen Recording** in Settings → Permissions. The picture and system audio stay on your Mac. Your microphone goes to your transcription provider, as with a dictation. If you copy something else before your words are ready, steno leaves your clipboard alone and saves them in the clip's `notes.json`.
+
 ## Where the text goes
 
 steno pastes into whatever text field is focused when the text is ready, so you can click into another field while you speak. Formatting follows the app that is in front when you stop: Markdown with backticks in chat apps such as Slack or goldengoose, plain text in terminals, plain text elsewhere.
@@ -35,7 +59,7 @@ steno pastes into whatever text field is focused when the text is ready, so you 
 By default the full text stays on your clipboard. If nothing editable is focused, steno shows **Copied to clipboard** and you can paste the text with Command-V.
 ## Change the shortcut
 
-In **Settings → General**, click **Record…** beside either shortcut and press the new shortcut: fn, fn with modifiers such as fn-Control, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.
+In **Settings → General**, click **Record…** beside a shortcut and press the new shortcut: fn, fn with modifiers such as fn-Control, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.
 
 ## Retry and recent text
 
