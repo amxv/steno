@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.4](https://github.com/amxv/steno/releases/tag/v0.4.4) - 2026-12-23
+
+### Added
+
+- **Screen recordings for coding agents.** Press fn and Shift together to record the display your pointer is on, with your microphone and system audio. Tap fn to stop. steno copies the clip's path, what you said and what you clicked, with times, ready to paste into an agent's chat. It needs Screen Recording in Settings → Permissions.
+- `steno clips` lets an agent look closer: a timeline of what changed and flickered, single moments as pictures, and all stills on one picture. The skill in `skills/steno-clips` teaches agents to use it.
+- The menu can discard a screen recording, and copy the last video itself.
+
+The picture and system audio stay on your Mac. Your microphone goes to your transcription provider, as with a dictation. steno keeps the 20 newest clips in `~/Movies/steno`. The recorder is [kine](https://github.com/amxv/kinescope), a separate program inside steno that runs only while you record.
+
 ## [0.4.3](https://github.com/amxv/steno/releases/tag/v0.4.3) - 2026-12-22
 
 ### Added

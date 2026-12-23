@@ -2,8 +2,8 @@
 # Downloads the screen recorder, one exact release of https://github.com/amxv/kinescope,
 # checks it and prints the folder that holds it. Raise both values together.
 set -euo pipefail
-version=0.1.0
-sha256=ed743b49b89043e98b702b1a01b3cb5448b3495bb3c1331a55fc11a59e6580e1
+version=0.1.1
+sha256=364b82bc46b5b499903083d2c88f17fb9a647d254a9d42dabeee553b33032780
 
 name=kinescope-aarch64-apple-darwin
 cache=$(cd "$(dirname "$0")/.." && pwd)/.build/kine
@@ -14,8 +14,8 @@ mkdir -p "$cache"
 stage=$(mktemp -d "$cache/.stage.XXXXXX")
 trap '/bin/rm -R "$stage"' EXIT
 if [[ ! -f "$archive" ]] || ! matches "$archive"; then
-    # gh, because the repository is private for now.
-    gh release download "v$version" --repo amxv/kinescope --pattern "$name.tar.gz" --dir "$stage" >&2 || exit 3
+    curl --proto '=https' --fail --silent --show-error --location --retry 2 --connect-timeout 10 --max-time 180 \
+        "https://github.com/amxv/kinescope/releases/download/v$version/$name.tar.gz" -o "$stage/$name.tar.gz"
     matches "$stage/$name.tar.gz" || { echo "kine $version does not have the expected checksum" >&2; exit 1; }
     mv -f "$stage/$name.tar.gz" "$archive"
 fi

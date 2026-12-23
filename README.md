@@ -1,6 +1,6 @@
 # steno
 
-steno is a macOS menu bar app for dictation. Tap fn, speak, tap again, and polished text is pasted into the field you're typing in. It spells names the way they appear on your screen, follows your own cleanup rules, and has a command line that coding agents can use to fix its mistakes.
+steno is a macOS menu bar app for dictation. Tap fn, speak, tap again, and polished text is pasted into the field you're typing in. It spells names the way they appear on your screen, follows your own cleanup rules, and has a command line that coding agents can use to fix its mistakes. It can also record your screen while you talk, and hand a coding agent the clip with what you said and clicked.
 
 ## Install
 

@@ -25,14 +25,11 @@ xcrun strip -S "$app/Contents/MacOS/steno"
 if [[ -n "${STENO_KINE:-}" ]]; then
     mkdir -p "$app/Contents/Helpers"
     cp "$STENO_KINE" "$app/Contents/Helpers/kine"
-elif kine=$("$root/scripts/kine.sh"); then
+else
+    kine=$("$root/scripts/kine.sh")
     mkdir -p "$app/Contents/Helpers"
     cp "$kine/kine" "$app/Contents/Helpers/kine"
     cp "$kine/THIRD-PARTY-LICENSES.txt" "$app/Contents/Resources/kine-licenses.txt"
-elif [[ $? == 3 ]]; then
-    echo "Building without the screen recorder, because kine can't be downloaded" >&2
-else
-    exit 1
 fi
 cp "$root/Info.plist" "$app/Contents/"
 ditto "$root/Resources" "$app/Contents/Resources"

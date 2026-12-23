@@ -20,7 +20,7 @@ just install           # build, replace /Applications/steno.app, add the steno c
 
 ## The screen recorder
 
-steno records the screen with [kine](https://github.com/amxv/kinescope), a separate program. The build downloads the exact release named in `scripts/kine.sh`, checks its SHA-256, and puts it in the app's `Contents/Helpers`. The download needs the GitHub CLI and access to that repository. Without them the build says so and leaves screen recording out.
+steno records the screen with [kine](https://github.com/amxv/kinescope), a separate program. The build downloads the exact release named in `scripts/kine.sh`, checks its SHA-256, and puts it in the app's `Contents/Helpers`.
 
 To try a kine you built yourself, run `STENO_KINE=/path/to/kine just install`. `just release` accepts only the pinned one.
 
