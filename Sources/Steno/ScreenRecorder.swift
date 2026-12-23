@@ -28,6 +28,7 @@ final class ScreenRecorder {
 
     private var process: Process?
     private var clicks: ClickWatcher?
+    private var pages: PageNames?
     /// Opens the providers' connections while the user speaks, as for a dictation.
     private let probe = RecordingProbe()
     private var ticker: Timer?
@@ -60,6 +61,7 @@ final class ScreenRecorder {
 
     /// kine finishes the clip on its own after steno is gone.
     func quit() {
+        stopWatching()
         process?.interrupt()
         completion?.cancel()
     }
@@ -79,7 +81,7 @@ final class ScreenRecorder {
         guard state != .saving else { return }
         state = .saving
         ticker?.invalidate()
-        clicks?.stop()
+        stopWatching()
         process?.interrupt()
         hud.show(.working(discarding ? "Discarding" : "Saving"))
     }
@@ -133,6 +135,7 @@ final class ScreenRecorder {
         process.standardError = errors
         try process.run()
         self.process = process
+        pages = PageNames()
         // Only now, because drawing it takes longer than starting kine.
         hud.show(.working("Starting"))
         defer { self.process = nil }
@@ -150,7 +153,7 @@ final class ScreenRecorder {
         }
         let message = await complaint
         ticker?.invalidate()
-        clicks?.stop()
+        stopWatching()
         if complete { return nil }
         return message.replacingOccurrences(of: "kine: ", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -175,17 +178,11 @@ final class ScreenRecorder {
 
     private func finish(_ clip: Clip, microphone: Bool) throws {
         let timeline = try clip.timeline()
-        var unnamed: [Int: UnnamedClick] = [:]
         var notes = Clip.Notes()
         for click in clicks?.clicks ?? [] {
             let at = click.time.timeIntervalSince1970 - timeline.started_at
             guard (0...timeline.seconds).contains(at) else { continue }
-            let on = switch click.on {
-            case .named(let name): name
-            case .unnamed(let what): what.described(by: nil)
-            }
-            if case .unnamed(let what) = click.on { unnamed[notes.clicks.count] = what }
-            notes.clicks.append(.init(at: at, on: on, right: click.right))
+            notes.clicks.append(.init(at: at, on: click.on, right: click.right))
         }
         let track = microphone ? timeline.audio.firstIndex(of: "microphone") : nil
         notes.speechState = track == nil ? Clip.Notes.SpeechState.none : .pending
@@ -195,7 +192,7 @@ final class ScreenRecorder {
         log.info("Screen clip saved, \(timeline.seconds, privacy: .public) s")
         hud.show(.working(track == nil ? "Saving" : "Transcribing"))
         completion = Task {
-            let work = Task { await complete(clip, track: track, timeline: timeline, notes: notes, unnamed: unnamed) }
+            let work = Task { await complete(clip, track: track, timeline: timeline, notes: notes) }
             await withTaskCancellationHandler { await deliver(clip, timeline: timeline, saved: notes, when: work) } onCancel: { work.cancel() }
         }
     }
@@ -228,12 +225,10 @@ final class ScreenRecorder {
         else { hud.show(.toast(words)) }
     }
 
-    /// Finds out what was clicked and said, and saves it.
-    private func complete(_ clip: Clip, track: Int?, timeline: Clip.Timeline, notes: Clip.Notes,
-                          unnamed: [Int: UnnamedClick]) async -> Clip.Notes {
-        let known = notes.clicks, began = ContinuousClock.now
+    /// Finds out what was said, and saves it.
+    private func complete(_ clip: Clip, track: Int?, timeline: Clip.Timeline, notes: Clip.Notes) async -> Clip.Notes {
+        let began = ContinuousClock.now
         var notes = notes
-        async let clicks = name(unnamed, of: clip, timeline: timeline, in: known)
         if let track {
             do {
                 let heard = try await ClipTranscriber.transcribe(clip.video, track: track, pipeline: model.transcriptionPipeline, probe: probe)
@@ -248,7 +243,6 @@ final class ScreenRecorder {
                 notes.speechError = error.localizedDescription
             }
         }
-        notes.clicks = await clicks
         log.info("Screen clip complete after \(began.duration(to: .now).secondsValue, privacy: .public) s, speech \(notes.speechState.rawValue, privacy: .public)")
         do { try clip.save(notes) } catch {
             log.error("Clip notes failed: \(error.localizedDescription, privacy: .public)")
@@ -256,33 +250,17 @@ final class ScreenRecorder {
         return notes
     }
 
-    /// Reads the text around each click from the video, at the place the recorder noted.
-    private func name(_ unnamed: [Int: UnnamedClick], of clip: Clip, timeline: Clip.Timeline,
-                      in clicks: [Clip.Notes.Click]) async -> [Clip.Notes.Click] {
-        var clicks = clicks
-        await withTaskGroup(of: (Int, ClickText?).self) { group in
-            for index in unnamed.keys {
-                let at = clicks[index].at
-                guard let place = (timeline.clicks ?? []).min(by: { abs($0.at - at) < abs($1.at - at) }),
-                      abs(place.at - at) < 0.1 else { continue }
-                let scale = timeline.scale(at: place.at), video = clip.video
-                group.addTask {
-                    (index, try? await ClickText.read(video, at: place.at, point: CGPoint(x: place.x, y: place.y), scale: scale))
-                }
-            }
-            for await (index, text) in group {
-                guard let text, let what = unnamed[index] else { continue }
-                clicks[index] = .init(at: clicks[index].at, on: what.described(by: text), right: clicks[index].right)
-            }
-        }
-        return clicks
+    private func stopWatching() {
+        clicks?.stop()
+        pages?.stop()
     }
 
     private func reset() {
         ticker?.invalidate()
         ticker = nil
-        clicks?.stop()
+        stopWatching()
         clicks = nil
+        pages = nil
         hud.hide()
         state = .idle
     }

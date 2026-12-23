@@ -7,7 +7,7 @@ import StenoCore
 final class ClickWatcher {
     struct Click: Sendable {
         let time: Date
-        let on: ClickedElement
+        let on: String
         let right: Bool
     }
 
@@ -43,11 +43,7 @@ final class ClickWatcher {
     }
 }
 
-nonisolated enum ClickedElement: Sendable {
-    case named(String)
-    /// The picture may still tell what it was.
-    case unnamed(UnnamedClick)
-
+nonisolated enum ClickedElement {
     private static let actionable: Set<String> = [
         kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole,
         kAXMenuBarItemRole, kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXSliderRole, kAXDisclosureTriangleRole,
@@ -56,7 +52,7 @@ nonisolated enum ClickedElement: Sendable {
     /// The words in these are the user's own.
     private static let fields: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
 
-    @concurrent static func find(at point: CGPoint) async -> ClickedElement? {
+    @concurrent static func find(at point: CGPoint) async -> String? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.2)
         var found: AXUIElement?
@@ -66,7 +62,7 @@ nonisolated enum ClickedElement: Sendable {
         AXUIElementGetPid(first, &pid)
         guard pid != getpid(), let app = NSRunningApplication(processIdentifier: pid) else { return nil }
         let name = app.localizedName ?? "an app"
-        guard !ScreenContextCapture.excludedApps.contains(app.bundleIdentifier ?? "") else { return .named("something in \(name)") }
+        guard !ScreenContextCapture.excludedApps.contains(app.bundleIdentifier ?? "") else { return "something in \(name)" }
         var element: AXUIElement? = first
         var label: String?
         for _ in 0..<6 {
@@ -77,23 +73,24 @@ nonisolated enum ClickedElement: Sendable {
             label = label ?? self.label(current, role: role)
             if actionable.contains(role) {
                 let kind = text(current, kAXRoleDescriptionAttribute) ?? "control"
-                if let label { return .named("\"\(label)\" \(kind) in \(name)") }
-                if fields.contains(role) { return .named("a \(kind) in \(name)") }
-                return .unnamed(.init(kind: kind, app: name, window: window(of: first)))
+                if let label { return "\"\(label)\" \(kind) in \(name)" }
+                return "a \(kind) in \(name)" + (fields.contains(role) ? "" : window(of: first))
             }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
                   let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
             element = (parent as! AXUIElement)
         }
-        return label.map { .named("\"\($0)\" in \(name)") } ?? .unnamed(.init(kind: nil, app: name, window: window(of: first)))
+        return label.map { "\"\($0)\" in \(name)" } ?? "somewhere in \(name)" + window(of: first)
     }
 
-    private static func window(of element: AXUIElement) -> String? {
+    /// Says at least where, when nothing names what was clicked.
+    private static func window(of element: AXUIElement) -> String {
         var window: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        return text(window as! AXUIElement, kAXTitleAttribute).map { $0.shortened() }.flatMap { $0.isEmpty ? nil : $0 }
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
+              let title = text(window as! AXUIElement, kAXTitleAttribute)?.shortened(), !title.isEmpty else { return "" }
+        return ", window \"\(title)\""
     }
 
     /// What names an element. Of values only plain labels count, never what is in a field.
@@ -110,5 +107,13 @@ nonisolated enum ClickedElement: Sendable {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
         return value as? String
+    }
+}
+
+private nonisolated extension String {
+    /// One line that is short enough for a name.
+    func shortened(to length: Int = 60) -> String {
+        let line = split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.count > length ? line.prefix(length - 1) + "…" : line
     }
 }

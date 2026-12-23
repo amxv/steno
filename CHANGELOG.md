@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/amxv/steno/releases/tag/v0.5.0) - 2026-12-23
+
+### Added
+
+- **Screen recordings follow you** from one display to another. Move the pointer over, and the video goes on with that display.
+- `steno clips text` prints what you said and clicked in a recording, and waits if it is still being transcribed. `--json` gives the same to scripts.
+
+### Changed
+
+- A screen recording is now pasted into the focused text field when you stop, like a dictation, and stays on the clipboard.
+- What you say in a recording is cleaned up like a dictation, if cleanup is on. steno waits up to five seconds for your words, so the pasted text is usually complete.
+- Screen recordings start in about half the time.
+- **Clicks on web pages have their real names.** While you record, steno asks browsers and Electron apps for the names of buttons and links, instead of reading the text beside a click from the picture. Apps that share no names, such as Spotify, are listed by window.
+
 ## [0.4.4](https://github.com/amxv/steno/releases/tag/v0.4.4) - 2026-12-23
 
 ### Added

@@ -129,36 +129,6 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     #expect(Set([loaded.hotkey, loaded.audioHotkey, loaded.screenHotkey].map { "\($0)" }).count == 3)
 }
 
-@Test func clicksWithoutANameTakeTheTextBesideThem() async throws {
-    let lines = [("Save changes", CGRect(x: 100, y: 50, width: 80, height: 14)), ("•", CGRect(x: 100, y: 90, width: 6, height: 6)),
-                 ("Delete", CGRect(x: 100, y: 120, width: 40, height: 14))]
-    #expect(ClickText.pick(lines, at: .init(x: 140, y: 57)) == .on("Save changes"))
-    #expect(ClickText.pick(lines, at: .init(x: 103, y: 93)) == .near("Delete"))
-    #expect(ClickText.pick(lines, at: .init(x: 400, y: 57)) == nil)
-    let button = UnnamedClick(kind: "button", app: "Dia", window: nil), page = UnnamedClick(kind: nil, app: "Dia", window: "Mail")
-    #expect(button.described(by: .on("Save")) == "\"Save\" button in Dia")
-    #expect(button.described(by: .near("Save")) == "a button near \"Save\" in Dia")
-    #expect(page.described(by: .near("Save")) == "near \"Save\" in Dia, window \"Mail\"")
-    #expect(page.described(by: nil) == "somewhere in Dia, window \"Mail\"")
-}
-
-@Test(arguments: [1.0, 2.0]) func clickTextIsReadFromThePicture(scale: Double) async throws {
-    let canvas = try #require(CGContext(data: nil, width: Int(1000 * scale), height: Int(700 * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-    canvas.setFillColor(.white)
-    canvas.fill(CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height))
-    canvas.scaleBy(x: scale, y: scale)
-    let font = CTFontCreateUIFontForLanguage(.system, 14, nil)!
-    for (words, top) in [("Publish draft", 100.0), ("Archive", 600)] {
-        canvas.textPosition = CGPoint(x: 800, y: 700 - top)
-        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [.init(kCTFontAttributeName as String): font])), canvas)
-    }
-    let picture = try #require(canvas.makeImage())
-    #expect(try await ClickText.read(picture, point: .init(x: 830 * scale, y: 96 * scale), scale: scale) == .on("Publish draft"))
-    #expect(try await ClickText.read(picture, point: .init(x: 820 * scale, y: 640 * scale), scale: scale) == .near("Archive"))
-    #expect(try await ClickText.read(picture, point: .init(x: 200 * scale, y: 350 * scale), scale: scale) == nil)
-}
-
 @Test func cleanedPhrasesKeepTheirTimes() {
     let phrases: [Clip.Notes.Phrase] = [.init(at: 0.3, text: "Um, when I open this,"), .init(at: 2, text: "Uh."), .init(at: 4.5, text: "it blinks.")]
     #expect(ClipSpeech.marked(phrases) == "[1] Um, when I open this, [2] Uh. [3] it blinks.")
@@ -172,8 +142,4 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
 @Test func notesOfEarlierVersionsAreRead() throws {
     let old = try JSONDecoder().decode(Clip.Notes.self, from: Data(#"{"speech":[{"at":1,"text":"Hello"}],"clicks":[]}"#.utf8))
     #expect(old.speechState == .done && old.speech.count == 1)
-    let timeline = try JSONDecoder().decode(Clip.Timeline.self, from: Data("""
-    {"started_at":1,"seconds":5,"audio":[],"flickers":[],"scale":1,"displays":[{"at":0,"scale":1},{"at":3,"scale":1.2}]}
-    """.utf8))
-    #expect(timeline.scale(at: 2) == 1 && timeline.scale(at: 4) == 1.2)
 }
