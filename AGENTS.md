@@ -99,6 +99,12 @@ Run `swift test` and `just build`, then `just install`. It builds the checkout, 
 
 After landing changes on main, run `just install` from the main checkout so the user runs them. It is the only step: it builds, installs to `/Applications/steno.app` and relaunches steno. It fails with a message if `/Applications` isn't writable or the new build doesn't start.
 
+## Change the screen recorder
+
+`scripts/kine.sh` pins one release of [kinescope](https://github.com/amxv/kinescope) by version and SHA-256. Capture, flicker detection and `timeline.json` belong there; the shortcut, speech, click names and clipboard belong here. `Sources/Steno/ScreenRecorder.swift` starts kine and reads its events, and `Sources/StenoCore/Clip.swift` reads the clip.
+
+Try an unreleased kine with `STENO_KINE=/path/to/kine just install`. To take a new release, change both values in `scripts/kine.sh`, run `swift test`, and record once with the installed app.
+
 ## Rules
 
 - Never commit the user's transcripts, audio or dictionary. Captures stay on this Mac.

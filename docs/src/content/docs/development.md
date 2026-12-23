@@ -18,6 +18,12 @@ just install           # build, replace /Applications/steno.app, add the steno c
 
 `just install` quits the running steno, so a dictation in progress is lost. `just install-no-launch` installs without opening it. To test a change without installing, run the built binary directly: `.build/steno.app/Contents/MacOS/steno`.
 
+## The screen recorder
+
+steno records the screen with [kine](https://github.com/amxv/kinescope), a separate program. The build downloads the exact release named in `scripts/kine.sh`, checks its SHA-256, and puts it in the app's `Contents/Helpers`. The download needs the GitHub CLI and access to that repository. Without them the build says so and leaves screen recording out.
+
+To try a kine you built yourself, run `STENO_KINE=/path/to/kine just install`. `just release` accepts only the pinned one.
+
 ## Release
 
 On Apple silicon, with the same signing keychain as the previous release, run `just release`. The ZIP and its SHA-256 file are in `.build/release/`. Tag the GitHub release with the app's version prefixed by `v`. After `just release`, `python3 Tests/Installer/release_install.py` runs the website installer against that build in a temporary home and Applications folder.
