@@ -235,28 +235,16 @@ final class DictationController {
     }
 
     private func deliver(_ text: String, token: UUID) async {
-        let focus = await FocusInspector.inspect()
+        let target = await Paster.find()
         guard token == generation else { return }
-        var paste: (() -> Void)?
-        if focus.accessible, focus.facts.verdict != .notEditable, AXIsProcessTrusted(),
-           let events = PasteShortcut.events() {
-            paste = {
-                events.down.post(tap: .cghidEventTap)
-                events.up.post(tap: .cghidEventTap)
-            }
-        }
-        let board = NSPasteboard.general
         capture?.delivered = text
-        board.clearContents()
-        guard board.setString(text, forType: .string) else {
+        guard let posted = Paster.put(text, into: target) else {
             send(.failure("Could not write to the clipboard."))
             return
         }
-        paste?()
-        let posted = paste != nil
-        log.info("Delivery \(focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
+        log.info("Delivery \(target.focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
         timing?.delivery = posted ? "paste_posted" : "clipboard"
-        let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: target.name,
+        let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: self.target.name,
                                  durationSeconds: durationSeconds)
         send(.delivered(pastePosted: posted))
         onDelivery?(entry)

@@ -222,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         audioItem?.title = active ? "Save Audio and Copy Path" : "Record Audio"
         audioItem?.action = state == .recording || !active ? #selector(toggleAudio) : nil
         let filming = screen.isFilming
-        screenItem?.title = filming ? "Stop and Copy Screen Recording" : "Record Screen"
+        screenItem?.title = filming ? "Stop Screen Recording" : "Record Screen"
         screenItem?.action = screen.state == .saving || active ? nil : #selector(toggleScreen)
         discardItem?.isHidden = !filming
         videoItem?.isHidden = filming || screen.last == nil

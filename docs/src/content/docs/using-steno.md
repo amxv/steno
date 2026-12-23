@@ -30,7 +30,7 @@ If you started with **fn**, you can finish with the audio shortcut to save the r
 
 ## Show something to a coding agent
 
-Press **fn** and **Shift** together and let go to record the display your pointer is on, with your microphone and system audio. Talk while you show what you mean, then tap **fn**, or press fn-Shift again, to stop. A moment later the clip's path is on your clipboard, with what you said and clicked:
+Press **fn** and **Shift** together and let go to record the display your pointer is on, with your microphone and system audio. Talk while you show what you mean, then tap **fn**, or press fn-Shift again, to stop. A moment later steno pastes the clip's path into the focused text field, with what you said and clicked:
 
 ```text
 Screen recording, 0:14
@@ -42,7 +42,7 @@ Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
 0:09  it flickers for a moment.
 ```
 
-Paste it into your agent's chat. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
+So click into your agent's chat before you stop. The text is on your clipboard too. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
 
 - **The recording follows you.** Move the pointer to another display, and the video goes on with that one.
 - **The indicator shows the time** and isn't in the video. Neither is the pointer.
@@ -51,7 +51,7 @@ Paste it into your agent's chat. The agent can then look at single moments with 
 - **Copy Last Video** in the menu copies the MP4 itself, for a chat with people.
 - A recording stops after 20 minutes. steno keeps the 20 newest in `~/Movies/steno` and deletes older ones.
 
-This needs **Screen Recording** in Settings → Permissions. The picture and system audio stay on your Mac. Your microphone goes to your transcription provider, as with a dictation. Your words are cleaned up like a dictation, if cleanup is on. steno waits up to five seconds for them. After that it copies the clip without them, and once more when they are there, unless you have copied something else. `steno clips text` prints them at any time.
+This needs **Screen Recording** in Settings → Permissions. The picture and system audio stay on your Mac. Your microphone goes to your transcription provider, as with a dictation. Your words are cleaned up like a dictation, if cleanup is on. steno waits up to five seconds for them. After that it pastes the clip without them, and puts the full text on your clipboard when they are there, unless you have copied something else. `steno clips text` prints them at any time.
 
 ## Where the text goes
 

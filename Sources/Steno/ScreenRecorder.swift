@@ -28,9 +28,13 @@ final class ScreenRecorder {
 
     private var process: Process?
     private var clicks: ClickWatcher?
+    /// Opens the providers' connections while the user speaks, as for a dictation.
+    private let probe = RecordingProbe()
     private var ticker: Timer?
     private var began = Date.now
     private var discarding = false
+    private var speaks = false
+    private var asked = ContinuousClock.now
     private var completion: Task<Void, Never>?
 
     init(model: AppModel) {
@@ -40,7 +44,9 @@ final class ScreenRecorder {
 
     func toggle() {
         switch state {
-        case .idle: Task { await record() }
+        case .idle:
+            asked = .now
+            Task { await record() }
         case .starting, .recording: stop()
         case .saving: hud.pulse()
         }
@@ -86,9 +92,13 @@ final class ScreenRecorder {
         }
         state = .starting
         discarding = false
-        // Shown first, so that steno has a window for kine to leave out of the picture.
-        hud.show(.working("Starting"))
-        let microphone = await AVCaptureDevice.requestAccess(for: .audio)
+        // Asking again costs time, also when the answer is known.
+        let microphone = switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: true
+        case .notDetermined: await AVCaptureDevice.requestAccess(for: .audio)
+        default: false
+        }
+        speaks = microphone
         guard state == .starting else { return reset() }
         let clip = Clip.new()
         do {
@@ -123,12 +133,17 @@ final class ScreenRecorder {
         process.standardError = errors
         try process.run()
         self.process = process
+        // Only now, because drawing it takes longer than starting kine.
+        hud.show(.working("Starting"))
         defer { self.process = nil }
         async let complaint = Self.text(of: errors.fileHandleForReading)
         var complete = false
         for try await line in output.fileHandleForReading.bytes.lines {
             switch try? JSONDecoder().decode(Event.self, from: Data(line.utf8)).event {
-            case "ready" where state == .starting: recordingBegan()
+            case "ready" where state == .starting:
+                let waited = asked.duration(to: .now).secondsValue
+                log.info("Screen recording began after \(waited, privacy: .public) s")
+                recordingBegan()
             case "complete": complete = true
             default: break
             }
@@ -148,6 +163,7 @@ final class ScreenRecorder {
         state = .recording
         began = .now
         clicks = ClickWatcher()
+        if speaks { probe.begin(model.transcriptionPipeline) {} }
         hud.show(.screen(elapsed: 0))
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -184,22 +200,26 @@ final class ScreenRecorder {
         }
     }
 
-    /// Copies the clip with the words. If they take too long it is copied without them first, and
-    /// again once they are there, unless the user has copied something else since.
+    /// Pastes and copies the clip with the words, like a dictation. If they take too long that
+    /// happens without them, and the clipboard gets them later, unless the user has copied something
+    /// else since.
     private func deliver(_ clip: Clip, timeline: Clip.Timeline, saved: Clip.Notes, when work: Task<Clip.Notes, Never>) async {
         var inTime: Clip.Notes?
         let waiting = Task { inTime = await work.value }
         let deadline = ContinuousClock.now + Self.patience
         while inTime == nil, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
-        let copied = copy(clip.text(timeline, notes: inTime ?? saved))
+        let target = await Paster.find()
+        let pasted = Paster.put(clip.text(timeline, notes: inTime ?? saved), into: target) == true
+        let copied = NSPasteboard.general.changeCount
         reset()
-        let length = Clip.clock(timeline.seconds)
-        if let inTime { return report(inTime, "Copied, \(length)") }
-        hud.show(.toast("Copied, \(length). Your words will follow"))
+        let done = "\(pasted ? "Pasted" : "Copied"), \(Clip.clock(timeline.seconds))"
+        if let inTime { return report(inTime, done) }
+        hud.show(.toast("\(done). Your words will be on the clipboard"))
         await waiting.value
         guard !Task.isCancelled, let inTime, NSPasteboard.general.changeCount == copied else { return }
-        _ = copy(clip.text(timeline, notes: inTime))
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(clip.text(timeline, notes: inTime), forType: .string)
         if state == .idle { report(inTime, "Copied with your words") }
     }
 
@@ -216,7 +236,7 @@ final class ScreenRecorder {
         async let clicks = name(unnamed, of: clip, timeline: timeline, in: known)
         if let track {
             do {
-                let heard = try await ClipTranscriber.transcribe(clip.video, track: track, pipeline: model.transcriptionPipeline)
+                let heard = try await ClipTranscriber.transcribe(clip.video, track: track, pipeline: model.transcriptionPipeline, probe: probe)
                     .map { Clip.Notes.Phrase(at: $0.at, text: model.correct($0.text)) }
                 notes.speech = await model.clean(heard)
                 notes.speechState = .done
@@ -240,21 +260,22 @@ final class ScreenRecorder {
     private func name(_ unnamed: [Int: UnnamedClick], of clip: Clip, timeline: Clip.Timeline,
                       in clicks: [Clip.Notes.Click]) async -> [Clip.Notes.Click] {
         var clicks = clicks
-        for (index, what) in unnamed {
-            let click = clicks[index]
-            guard let place = (timeline.clicks ?? []).min(by: { abs($0.at - click.at) < abs($1.at - click.at) }),
-                  abs(place.at - click.at) < 0.1,
-                  let text = try? await ClickText.read(clip.video, at: place.at, point: CGPoint(x: place.x, y: place.y),
-                                                       scale: timeline.scale(at: place.at)) else { continue }
-            clicks[index] = .init(at: click.at, on: what.described(by: text), right: click.right)
+        await withTaskGroup(of: (Int, ClickText?).self) { group in
+            for index in unnamed.keys {
+                let at = clicks[index].at
+                guard let place = (timeline.clicks ?? []).min(by: { abs($0.at - at) < abs($1.at - at) }),
+                      abs(place.at - at) < 0.1 else { continue }
+                let scale = timeline.scale(at: place.at), video = clip.video
+                group.addTask {
+                    (index, try? await ClickText.read(video, at: place.at, point: CGPoint(x: place.x, y: place.y), scale: scale))
+                }
+            }
+            for await (index, text) in group {
+                guard let text, let what = unnamed[index] else { continue }
+                clicks[index] = .init(at: clicks[index].at, on: what.described(by: text), right: clicks[index].right)
+            }
         }
         return clicks
-    }
-
-    private func copy(_ text: String) -> Int {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        return NSPasteboard.general.changeCount
     }
 
     private func reset() {
