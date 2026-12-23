@@ -118,6 +118,7 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
         keys.handle(.init(.flagsChanged, code: code, flags: flags, time: time), active: false).intent
     }
     #expect(press(63, fn, 1) == nil && press(56, fn | shift, 1.05) == nil && press(56, fn, 1.1) == nil && press(63, 0, 1.15) == .screen)
+    // fn alone, which also stops the recording.
     #expect(press(63, fn, 2) == nil && press(63, 0, 2.1) == .toggle)
     var clash = settings
     clash.audioHotkey = settings.screenHotkey

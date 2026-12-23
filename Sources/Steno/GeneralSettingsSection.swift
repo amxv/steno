@@ -121,7 +121,7 @@ struct GeneralSettingsSection: View {
                 Text("Record your mic and sound from all apps. Playback stays on. Dictation sends both to your transcription provider. Audio messages stay local.")
             }
             if ScreenRecorder.helper != nil {
-                shortcut(.screen, "Screen shortcut", "Tap to record the display with the pointer, your mic and system audio, then tap again to copy the path and what you said for a coding agent. The newest \(Clip.kept) are kept in ~/Movies/steno.", app.settings.screenHotkey)
+                shortcut(.screen, "Screen shortcut", "Tap to record the display with the pointer, your mic and system audio, then tap it or the dictation shortcut to copy the path and what you said for a coding agent. The newest \(Clip.kept) are kept in ~/Movies/steno.", app.settings.screenHotkey)
             }
             if !controls.message.isEmpty { SettingsMessage(controls.message) }
         } header: {

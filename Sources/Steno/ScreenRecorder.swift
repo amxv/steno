@@ -20,6 +20,7 @@ final class ScreenRecorder {
     private let hud = HUDController()
     private let log = Logger(subsystem: "com.amxv.steno", category: "screen")
     private(set) var state = State.idle { didSet { onStateChange?() } }
+    var isFilming: Bool { state == .starting || state == .recording }
     private(set) var last: Clip?
     var onStateChange: (() -> Void)?
 
@@ -44,7 +45,7 @@ final class ScreenRecorder {
     }
 
     func discard() {
-        guard state == .starting || state == .recording else { return }
+        guard isFilming else { return }
         discarding = true
         stop()
     }
@@ -55,9 +56,8 @@ final class ScreenRecorder {
         transcription?.cancel()
     }
 
-    /// Dictation is off meanwhile, because the clip already has what the user says.
     func remindHowToStop() {
-        hud.show(.toast("Recording the screen. Dictation is off until you stop."))
+        hud.show(.toast("Recording the screen. Tap your dictation shortcut to stop."))
     }
 
     func copyVideo() {

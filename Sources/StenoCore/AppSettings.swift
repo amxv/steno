@@ -110,7 +110,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
     public var audioHotkey = HotkeyBinding.modifierChord(.fn, [.control])
-    /// Starts and stops a screen recording.
+    /// Starts a screen recording. This or the dictation shortcut stops it.
     public var screenHotkey = HotkeyBinding.modifierChord(.fn, [.shift])
     public var includeSystemAudio = false
     public var launchAtLogin = false

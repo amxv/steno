@@ -188,13 +188,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openSettings()
     }
 
-    @objc private func toggleDictation() { startDictation(audioOnly: false) }
-    @objc private func toggleAudio() { startDictation(audioOnly: true) }
+    /// Finishes a screen recording too, as it does an audio message.
+    @objc private func toggleDictation() {
+        if screen.isFilming { screen.toggle() } else { dictation.toggle() }
+    }
 
-    private func startDictation(audioOnly: Bool) {
+    @objc private func toggleAudio() {
         // One recording at a time has the microphone.
-        guard screen.state == .idle || screen.state == .saving else { return screen.remindHowToStop() }
-        dictation.toggle(audioOnly: audioOnly)
+        if screen.isFilming { screen.remindHowToStop() } else { dictation.toggle(audioOnly: true) }
     }
 
     @objc private func toggleScreen() {
@@ -220,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem?.action = canToggle ? #selector(toggleDictation) : nil
         audioItem?.title = active ? "Save Audio and Copy Path" : "Record Audio"
         audioItem?.action = state == .recording || !active ? #selector(toggleAudio) : nil
-        let filming = screen.state == .starting || screen.state == .recording
+        let filming = screen.isFilming
         screenItem?.title = filming ? "Stop and Copy Screen Recording" : "Record Screen"
         screenItem?.action = screen.state == .saving || active ? nil : #selector(toggleScreen)
         discardItem?.isHidden = !filming

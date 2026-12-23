@@ -30,7 +30,7 @@ If you started with **fn**, you can finish with the audio shortcut to save the r
 
 ## Show something to a coding agent
 
-Press **fn** and **Shift** together and let go to record the display your pointer is on, with your microphone and system audio. Talk while you show what you mean, then press fn-Shift again to stop. The clip's path is on your clipboard at once, and what you said and clicked follows a moment later, with times:
+Press **fn** and **Shift** together and let go to record the display your pointer is on, with your microphone and system audio. Talk while you show what you mean, then tap **fn**, or press fn-Shift again, to stop. The clip's path is on your clipboard at once, and what you said and clicked follows a moment later, with times:
 
 ```text
 Screen recording, 0:14
@@ -45,7 +45,7 @@ Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
 Paste it into your agent's chat. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
 
 - **The indicator shows the time** and isn't in the video. Neither is the pointer.
-- **Dictation is off** meanwhile, because the clip already has your words. Sound isn't muted, so you can hear the app you show. Headphones keep it out of your microphone.
+- **You can't dictate meanwhile.** fn stops the recording, and the clip already has your words. Sound isn't muted, so you can hear the app you show. Headphones keep it out of your microphone.
 - **Esc belongs to the app you show.** To throw a recording away, choose **Discard Screen Recording** in the menu.
 - **Copy Last Video** in the menu copies the MP4 itself, for a chat with people.
 - A recording stops after 20 minutes. steno keeps the 20 newest in `~/Movies/steno` and deletes older ones.
