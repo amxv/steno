@@ -28,6 +28,8 @@ final class ScreenRecorder {
     private var clicks: ClickWatcher?
     private var ticker: Timer?
     private var began = Date.now
+    /// Where the recorded display is, from the top left of the first one.
+    private var filmed = CGRect.null
     private var discarding = false
     private var completion: Task<Void, Never>?
 
@@ -112,10 +114,13 @@ final class ScreenRecorder {
 
     /// Returns once kine ended, with its message if it saved nothing.
     private func run(_ helper: URL, into clip: Clip, microphone: Bool) async throws -> String? {
+        var display = CGMainDisplayID(), found: UInt32 = 0
+        CGGetDisplaysWithPoint(CGEvent(source: nil)?.location ?? .zero, 1, &display, &found)
+        filmed = CGDisplayBounds(display)
         let process = Process(), output = Pipe(), errors = Pipe()
         process.executableURL = helper
         process.arguments = ["record", clip.folder.path, "--events", "--stop-with-parent", "--system-audio",
-                             "--exclude", String(getpid()), "--seconds", String(Self.longest)] + (microphone ? ["--microphone"] : [])
+                             "--display", String(display), "--exclude", String(getpid()), "--seconds", String(Self.longest)] + (microphone ? ["--microphone"] : [])
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = errors
@@ -162,11 +167,16 @@ final class ScreenRecorder {
         for click in clicks?.clicks ?? [] {
             let at = click.time.timeIntervalSince1970 - timeline.started_at
             guard (0...timeline.seconds).contains(at) else { continue }
-            let on = switch click.on {
+            let inPicture = filmed.contains(click.point)
+            var on = switch click.on {
             case .named(let name): name
             case .unnamed(let what): what.described(by: nil)
             }
-            if case .unnamed(let what) = click.on { unnamed[notes.clicks.count] = what }
+            if !inPicture {
+                on += Clip.elsewhere
+            } else if case .unnamed(let what) = click.on {
+                unnamed[notes.clicks.count] = what
+            }
             notes.clicks.append(.init(at: at, on: on, right: click.right))
         }
         try clip.save(notes)

@@ -6,6 +6,8 @@ public struct Clip: Sendable {
     public static let library = URL.moviesDirectory.appending(path: "steno", directoryHint: .isDirectory)
     /// Saving keeps only this many clips in the library, the newest.
     public static let kept = 20
+    /// Follows the name of a click that the video can't show.
+    public static let elsewhere = ", on another display, not in the video"
 
     /// The parts of timeline.json that steno uses.
     public struct Timeline: Decodable, Sendable {

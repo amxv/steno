@@ -44,6 +44,7 @@ Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
 
 Paste it into your agent's chat. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
 
+- **Only the display you started on is recorded.** Clicks on another one are listed and marked as not in the video.
 - **The indicator shows the time** and isn't in the video. Neither is the pointer.
 - **You can't dictate meanwhile.** fn stops the recording, and the clip already has your words. Sound isn't muted, so you can hear the app you show. Headphones keep it out of your microphone.
 - **Esc belongs to the app you show.** To throw a recording away, choose **Discard Screen Recording** in the menu.

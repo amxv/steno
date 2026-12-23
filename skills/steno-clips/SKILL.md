@@ -22,6 +22,7 @@ steno clips assert CLIP --no-flicker               # exit status 0 if true, 3 if
 4. Say what you saw in a sentence before you act on it, so that the user can correct you.
 
 - Don't try to open `video.mp4` unless you can watch video.
+- A click marked `on another display` can't be seen in the video. If it matters, ask the user to record that display.
 - The pointer is not in the picture. Clicks are listed by name instead. `near "…"` is the closest text to a click whose target has no name, read from the picture, so check it on a frame.
 - What flickers in one place at even intervals is usually an animation, such as a caret or a spinner.
 - `started_at` in `timeline.json` is Unix time. Add a moment's seconds to find it in logs.
