@@ -49,5 +49,6 @@ public enum ClipAudio {
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48_000
         ])
         try audio.write(from: buffer)
+        audio.close()
     }
 }

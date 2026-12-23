@@ -91,9 +91,11 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     // The same sound, half a second later in a movie, as when a microphone starts late.
     let movie = AVMutableComposition()
     let track = try #require(movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
-    let source = try #require(try await AVURLAsset(url: sound).loadTracks(withMediaType: .audio).first)
+    let asset = AVURLAsset(url: sound)
+    let source = try #require(try await asset.loadTracks(withMediaType: .audio).first)
     try track.insertTimeRange(try await source.load(.timeRange), of: source,
                               at: CMTime(seconds: 0.5, preferredTimescale: 600))
+    withExtendedLifetime(asset) {}
     let video = folder.appending(path: "video.mov")
     let export = try #require(AVAssetExportSession(asset: movie, presetName: AVAssetExportPresetPassthrough))
     try await export.export(to: video, as: .mov)
