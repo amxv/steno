@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 /// is ready at that point and never waits for it.
 enum ScreenContextCapture {
     /// Apps whose windows are never read.
-    static let excludedApps: Set<String> = [
+    nonisolated static let excludedApps: Set<String> = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.Passwords",
         "com.apple.keychainaccess", "com.lastpass.LastPass", "com.apple.systempreferences"
     ]

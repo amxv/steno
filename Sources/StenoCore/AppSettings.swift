@@ -110,6 +110,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var cleanup = CleanupSettings()
     public var hotkey = HotkeyBinding()
     public var audioHotkey = HotkeyBinding.modifierChord(.fn, [.control])
+    /// Starts and stops a screen recording.
+    public var screenHotkey = HotkeyBinding.modifierChord(.fn, [.shift])
     public var includeSystemAudio = false
     public var launchAtLogin = false
     /// The Claude Console organization whose API balance is shown; nil shows the one holding the most.
@@ -129,6 +131,10 @@ public struct AppSettings: Codable, Sendable, Equatable {
             audioHotkey = AppSettings().audioHotkey
             if audioHotkey == hotkey { audioHotkey = .keyCombo(keyCode: 0, modifiers: [.control, .option, .shift, .command]) }
         }
+        screenHotkey = try fields.decodeIfPresent(HotkeyBinding.self, forKey: .screenHotkey) ?? screenHotkey
+        let free = [screenHotkey, AppSettings().screenHotkey, .keyCombo(keyCode: 1, modifiers: [.control, .option, .shift, .command]),
+                    .modifierChord(.fn, [.option])]
+        screenHotkey = free.first { $0 != hotkey && $0 != audioHotkey } ?? screenHotkey
         includeSystemAudio = try fields.decodeIfPresent(Bool.self, forKey: .includeSystemAudio) ?? false
         launchAtLogin = try fields.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         creditsOrganizationID = try fields.decodeIfPresent(String.self, forKey: .creditsOrganizationID)

@@ -1,0 +1,111 @@
+import Foundation
+
+/// A screen recording: a folder with video.mp4, stills, the recorder's timeline.json and steno's
+/// notes.json. The recorder defines the first three, see https://github.com/amxv/kinescope.
+public struct Clip: Sendable {
+    public static let library = URL.moviesDirectory.appending(path: "steno", directoryHint: .isDirectory)
+    /// Saving keeps only this many clips in the library, the newest.
+    public static let kept = 20
+
+    /// The parts of timeline.json that steno uses.
+    public struct Timeline: Decodable, Sendable {
+        public struct Flicker: Decodable, Sendable { public let at: Double }
+        public let started_at: Double
+        public let seconds: Double
+        public let audio: [String]
+        public let flickers: [Flicker]
+    }
+
+    /// What steno knows about a clip and the recorder does not. Times are seconds in the video.
+    public struct Notes: Codable, Sendable, Equatable {
+        public struct Phrase: Codable, Sendable, Equatable {
+            public let at: Double
+            public let text: String
+            public init(at: Double, text: String) { self.at = at; self.text = text }
+        }
+        public struct Click: Codable, Sendable, Equatable {
+            public let at: Double
+            /// Such as `"Save" button in Finder`.
+            public let on: String
+            public let right: Bool
+            public init(at: Double, on: String, right: Bool) { self.at = at; self.on = on; self.right = right }
+        }
+        public var speech: [Phrase]
+        public var clicks: [Click]
+        public init(speech: [Phrase] = [], clicks: [Click] = []) { self.speech = speech; self.clicks = clicks }
+    }
+
+    public let folder: URL
+    public init(folder: URL) { self.folder = folder }
+    public var video: URL { folder.appending(path: "video.mp4") }
+
+    public func timeline() throws -> Timeline {
+        try JSONDecoder().decode(Timeline.self, from: Data(contentsOf: folder.appending(path: "timeline.json")))
+    }
+
+    public func save(_ notes: Notes) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(notes).write(to: folder.appending(path: "notes.json"), options: .atomic)
+    }
+
+    /// A folder for a new clip. Names are local times, so they sort and people recognize them.
+    public static func new(at date: Date = .now, timeZone: TimeZone = .current, in library: URL = library) -> Clip {
+        let style = Date.VerbatimFormatStyle(
+            format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+            timeZone: timeZone, calendar: .init(identifier: .gregorian))
+        return Clip(folder: library.appending(path: date.formatted(style), directoryHint: .isDirectory))
+    }
+
+    /// Finished clips, newest first. Other folders are never listed, and so never deleted.
+    public static func all(in library: URL = library) -> [Clip] {
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: library.path)) ?? []
+        return names.filter { $0.wholeMatch(of: /\d{4}-\d\d-\d\d-\d{6}/) != nil }.sorted(by: >)
+            .map { Clip(folder: library.appending(path: $0, directoryHint: .isDirectory)) }
+            .filter { fm.fileExists(atPath: $0.folder.appending(path: "timeline.json").path) }
+    }
+
+    public static func prune(in library: URL = library, keeping count: Int = kept) {
+        for clip in all(in: library).dropFirst(count) { try? FileManager.default.removeItem(at: clip.folder) }
+    }
+
+    /// `latest`, a name in the library or a path.
+    public static func find(_ name: String, in library: URL = library) -> Clip? {
+        if name == "latest" { return all(in: library).first }
+        let folder = name.contains("/") ? URL(filePath: name, directoryHint: .isDirectory)
+            : library.appending(path: name, directoryHint: .isDirectory)
+        return FileManager.default.fileExists(atPath: folder.appending(path: "timeline.json").path) ? Clip(folder: folder) : nil
+    }
+
+    public enum Speech: Sendable { case none, pending, done, failed(String) }
+
+    /// What goes on the clipboard: enough for an agent that has never heard of steno.
+    public func text(_ timeline: Timeline, notes: Notes, speech: Speech) -> String {
+        var lines = ["Screen recording, \(Self.clock(timeline.seconds))", folder.path(percentEncoded: false).trimmingSuffix("/"),
+                     "Look closer with `steno clips show \(folder.lastPathComponent)`, see `steno help clips`."]
+        switch speech {
+        case .pending: lines.append("What I say in it is still being transcribed and will be in notes.json.")
+        case .failed(let why): lines.append("What I say in it could not be transcribed: \(why)")
+        case .none, .done: break
+        }
+        var events = notes.speech.map { ($0.at, $0.text) }
+        events += notes.clicks.map { ($0.at, "[\($0.right ? "right-clicked" : "clicked") \($0.on)]") }
+        // A few are worth a look. Many are listed by `steno clips show`.
+        if timeline.flickers.count <= 5 { events += timeline.flickers.map { ($0.at, "[something flickered]") } }
+        guard !events.isEmpty else { return lines.joined(separator: "\n") }
+        lines.append("")
+        lines += events.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }
+            .map { "\(Self.clock($0.element.0))  \($0.element.1)" }
+        return lines.joined(separator: "\n")
+    }
+
+    public static func clock(_ seconds: Double) -> String {
+        let whole = Int(max(0, seconds))
+        return String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+}
+
+private extension String {
+    func trimmingSuffix(_ suffix: String) -> String { hasSuffix(suffix) ? String(dropLast(suffix.count)) : self }
+}

@@ -46,23 +46,26 @@ public struct HotkeyEvent: Sendable {
     }
 }
 
-public enum HotkeyIntent: String, Sendable { case toggle, audio, cancel }
+public enum HotkeyIntent: String, Sendable { case toggle, audio, screen, cancel }
 
 public struct RecordingShortcuts: Sendable {
     private var dictation: HotkeyGestureRecognizer
     private var audio: HotkeyGestureRecognizer
+    private var screen: HotkeyGestureRecognizer
 
     public init(settings: AppSettings) {
         dictation = HotkeyGestureRecognizer(binding: settings.hotkey)
         audio = HotkeyGestureRecognizer(binding: settings.audioHotkey)
+        screen = HotkeyGestureRecognizer(binding: settings.screenHotkey)
     }
 
     public mutating func handle(_ event: HotkeyEvent, active: Bool) -> HotkeyGestureRecognizer.Decision {
-        // Both recognizers must see every key to disqualify modifier taps used in chords.
+        // All recognizers must see every key to disqualify modifier taps used in chords.
         let first = dictation.handle(event, active: active)
         let second = audio.handle(event, active: active)
-        return .init(intent: first.intent ?? (second.intent == .toggle ? .audio : nil),
-                     swallow: first.swallow || second.swallow)
+        let third = screen.handle(event, active: active)
+        return .init(intent: first.intent ?? (second.intent == .toggle ? .audio : third.intent == .toggle ? .screen : nil),
+                     swallow: first.swallow || second.swallow || third.swallow)
     }
 }
 

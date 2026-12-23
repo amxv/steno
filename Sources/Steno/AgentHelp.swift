@@ -21,6 +21,9 @@ nonisolated enum AgentHelp {
       dictionary              spellings and their sound-alikes: list, add, remove
       models                  transcription and cleanup model IDs
 
+    Look at screen recordings
+      clips                   what happened in a clip the user recorded: list, show, sheet, frame, assert
+
     Record audio
       record                  record an M4A with the running app and print its path
 
@@ -143,6 +146,32 @@ nonisolated enum AgentHelp {
         Examples:
           steno dictionary add "Wispr Flow" --sounds-like "whisper flow"
           steno dictionary remove "Wispr Flow" --sounds-like "whisper flow"
+        """,
+        "clips": """
+        steno clips list
+        steno clips show [<clip>] [--json]
+        steno clips sheet [<clip>] <picture.png>
+        steno clips frame [<clip>] --at <seconds> <picture.png>
+        steno clips assert [<clip>] [--no-flicker] [--settles-within <seconds>]
+
+        Screen recordings the user made with steno, usually to show you something. A clip is a folder
+        in ~/Movies/steno. Give its name or path, or nothing for the latest. The 20 newest are kept.
+
+          show     one timeline of what the user said and clicked, when and where the screen changed,
+                   what flickered, and the stills. Start here.
+          sheet    all stills on one picture, with their times: the cheapest look at a whole clip
+          frame    one moment as a full-size picture; times are seconds in the clip
+          assert   exit status 0 if true, 3 if false
+
+        In the folder: video.mp4 (its audio tracks are system audio and the microphone, in the order
+        of `audio` in timeline.json), stills/, timeline.json and notes.json with speech and clicks.
+        `started_at` in timeline.json is Unix time, to line the clip up with logs. The pointer is not
+        in the picture. Most agents can't open video, so look at stills and frames.
+
+        Examples:
+          steno clips show
+          steno clips frame --at 7.4 /tmp/flicker.png
+          steno clips sheet 2026-12-23-143900 /tmp/overview.png
         """,
         "record": """
         steno record --seconds <n> [--json]

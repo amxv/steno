@@ -10,12 +10,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
     private let model: AppModel
     private let dictation: DictationController
+    private let screen: ScreenRecorder
     private let permissions = Permissions()
     private var permissionTimer: Timer?
     private var eventTap: EventTapMonitor?
     private let generalControls: GeneralSettingsControls
     private var toggleItem: NSMenuItem?
     private var audioItem: NSMenuItem?
+    private var screenItem: NSMenuItem?
+    private var discardItem: NSMenuItem?
+    private var videoItem: NSMenuItem?
     private var retryItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
@@ -44,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return try await model.models(providerID: id)
         }
         dictation = try DictationController(model: model)
+        screen = ScreenRecorder(model: model)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             eventTap?.setDictationActive(dictation.session.state != .idle)
             refreshDictationMenu()
         }
+        screen.onStateChange = { [weak self] in self?.refreshDictationMenu() }
         dictation.onMissingKey = { [weak self] in self?.openSettings() }
         // Give an installer-requested quit the same cleanup path as the Quit menu item.
         signal(SIGTERM, SIG_IGN)
@@ -70,6 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             recordingServer = try RecordingServer { [weak self] command, reply in
                 guard let self else { return reply(.failure("steno is quitting.")) }
+                guard screen.state == .idle || command.action != .start else {
+                    return reply(.failure("steno is recording the screen."))
+                }
                 dictation.handle(command, reply: reply)
             }
         } catch {
@@ -94,6 +103,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem?.target = self
         audioItem = menu.addItem(withTitle: "Record Audio", action: #selector(toggleAudio), keyEquivalent: "")
         audioItem?.target = self
+        if ScreenRecorder.helper != nil {
+            screenItem = menu.addItem(withTitle: "Record Screen", action: #selector(toggleScreen), keyEquivalent: "")
+            screenItem?.target = self
+            discardItem = menu.addItem(withTitle: "Discard Screen Recording", action: #selector(discardScreen), keyEquivalent: "")
+            discardItem?.target = self
+            videoItem = menu.addItem(withTitle: "Copy Last Video", action: #selector(copyVideo), keyEquivalent: "")
+            videoItem?.target = self
+        }
         retryItem = menu.addItem(withTitle: "Retry Last Recording", action: #selector(retryDictation), keyEquivalent: "")
         retryItem?.target = self
         microphoneItem = menu.addItem(withTitle: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
@@ -134,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         credits.stop()
         eventTap?.stop()
         dictation.quit()
+        screen.quit()
         history?.finishPendingWrites()
     }
 
@@ -144,7 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let monitor = EventTapMonitor(settings: model.settings) { [weak self] intent in
                     guard let self, !startupCheck else { return }
                     switch intent {
-                    case .toggle: dictation.toggle()
+                    case .toggle: toggleDictation()
+                    case .screen: toggleScreen()
                     case .audio: toggleAudio()
                     case .cancel: dictation.cancel()
                     }
@@ -169,8 +188,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openSettings()
     }
 
-    @objc private func toggleDictation() { dictation.toggle() }
-    @objc private func toggleAudio() { dictation.toggle(audioOnly: true) }
+    @objc private func toggleDictation() { startDictation(audioOnly: false) }
+    @objc private func toggleAudio() { startDictation(audioOnly: true) }
+
+    private func startDictation(audioOnly: Bool) {
+        // One recording at a time has the microphone.
+        guard screen.state == .idle || screen.state == .saving else { return screen.remindHowToStop() }
+        dictation.toggle(audioOnly: audioOnly)
+    }
+
+    @objc private func toggleScreen() {
+        guard screen.state != .idle || dictation.session.state == .idle else { return NSSound.beep() }
+        screen.toggle()
+    }
+
+    @objc private func discardScreen() { screen.discard() }
+    @objc private func copyVideo() { screen.copyVideo() }
     @objc private func retryDictation() { dictation.retry() }
 
     @objc private func openMicrophoneSettings() {
@@ -187,8 +220,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem?.action = canToggle ? #selector(toggleDictation) : nil
         audioItem?.title = active ? "Save Audio and Copy Path" : "Record Audio"
         audioItem?.action = state == .recording || !active ? #selector(toggleAudio) : nil
-        statusItem?.button?.image = NSImage(systemSymbolName: active ? "waveform.circle.fill" : "waveform",
-                                           accessibilityDescription: active ? "Dictation active" : "steno")
+        let filming = screen.state == .starting || screen.state == .recording
+        screenItem?.title = filming ? "Stop and Copy Screen Recording" : "Record Screen"
+        screenItem?.action = screen.state == .saving || active ? nil : #selector(toggleScreen)
+        discardItem?.isHidden = !filming
+        videoItem?.isHidden = filming || screen.last == nil
+        if filming {
+            toggleItem?.action = nil
+            audioItem?.action = nil
+        }
+        statusItem?.button?.image = NSImage(systemSymbolName: filming ? "record.circle" : active ? "waveform.circle.fill" : "waveform",
+                                           accessibilityDescription: filming ? "Recording the screen" : active ? "Dictation active" : "steno")
         let permission = permissions.status.microphone
         microphoneItem?.isHidden = permission != .denied && permission != .restricted
     }

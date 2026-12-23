@@ -4,6 +4,7 @@ import StenoCore
 
 enum HUDState {
     case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false, audioOnly: Bool = false, systemAudio: Bool = false)
+    case screen(elapsed: Double)
     case working(String)
     case toast(String)
     case error(String)
@@ -56,6 +57,9 @@ struct HUDContent: View {
                 case let .error(message):
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     Text(message)
+                case let .screen(elapsed):
+                    Circle().fill(.red).frame(width: 9, height: 9)
+                    Text("Screen  \(Clip.clock(elapsed))").monospacedDigit()
                 case .recording: EmptyView()
                 }
             }

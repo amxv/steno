@@ -7,7 +7,12 @@ import SwiftUI
 final class GeneralSettingsControls: ObservableObject {
     weak var monitor: EventTapMonitor?
     @Published private(set) var capturing: Shortcut?
-    enum Shortcut { case dictation, audio }
+    enum Shortcut {
+        case dictation, audio, screen
+        var binding: WritableKeyPath<AppSettings, HotkeyBinding> {
+            switch self { case .dictation: \.hotkey; case .audio: \.audioHotkey; case .screen: \.screenHotkey }
+        }
+    }
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published private(set) var message = ""
     private var captureID = UUID()
@@ -30,15 +35,12 @@ final class GeneralSettingsControls: ObservableObject {
             switch result {
             case .selected(let binding):
                 do {
-                    let other = shortcut == .audio ? app.settings.hotkey : app.settings.audioHotkey
-                    guard binding != other else {
+                    let others = [Shortcut.dictation, .audio, .screen].filter { $0 != shortcut }
+                    guard !others.contains(where: { self.app.settings[keyPath: $0.binding] == binding }) else {
                         message = "Choose a different shortcut for each action."
                         return
                     }
-                    try app.save {
-                        if shortcut == .audio { $0.audioHotkey = binding }
-                        else { $0.hotkey = binding }
-                    }
+                    try app.save { $0[keyPath: shortcut.binding] = binding }
                     self.monitor?.setShortcuts(RecordingShortcuts(settings: app.settings))
                 } catch { message = error.localizedDescription }
             case .invalid: message = "Use fn, fn with modifiers, a right modifier, a modified key, or F13 through F20."
@@ -116,6 +118,9 @@ struct GeneralSettingsSection: View {
             Toggle(isOn: Binding(get: { app.settings.includeSystemAudio }, set: { controls.setRecordingOption(\.includeSystemAudio, $0) })) {
                 Text("Include system audio")
                 Text("Record your mic and sound from all apps. Playback stays on. Dictation sends both to your transcription provider. Audio messages stay local.")
+            }
+            if ScreenRecorder.helper != nil {
+                shortcut(.screen, "Screen shortcut", "Tap to record the display with the pointer, your mic and system audio, then tap again to copy the path and what you said for a coding agent. The newest \(Clip.kept) are kept in ~/Movies/steno.", app.settings.screenHotkey)
             }
             if !controls.message.isEmpty { SettingsMessage(controls.message) }
         } header: {

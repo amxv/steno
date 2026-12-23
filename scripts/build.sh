@@ -21,6 +21,14 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/steno" "$app/Contents/MacOS/"
 # Remove Mach-O debug-map entries containing the build machine's source paths.
 xcrun strip -S "$app/Contents/MacOS/steno"
+# The screen recorder is kine, from https://github.com/amxv/kinescope.
+kine=${STENO_KINE:-"$root/../kinescope/target/mac/kine"}
+if [[ -x "$kine" ]]; then
+    mkdir -p "$app/Contents/Helpers"
+    cp "$kine" "$app/Contents/Helpers/kine"
+else
+    echo "Building without the screen recorder: no kine at $kine" >&2
+fi
 cp "$root/Info.plist" "$app/Contents/"
 ditto "$root/Resources" "$app/Contents/Resources"
 cp "$root/docs/public/install.sh" "$app/Contents/Resources/install.sh"

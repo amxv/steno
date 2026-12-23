@@ -3,6 +3,7 @@ set -eo pipefail
 source "$(dirname "$0")/signing-common.sh"
 app=$1
 if [[ "${STENO_CODESIGN_IDENTITY:-}" == "-" ]]; then
+    [[ ! -f "$app/Contents/Helpers/kine" ]] || codesign --force --sign - -i com.amxv.steno.kine "$app/Contents/Helpers/kine"
     codesign --force --sign - "$app"
 else
     lock_signing
@@ -27,6 +28,9 @@ else
         trap 'exit 1' INT HUP TERM
         security list-keychains -d user -s "${entries[@]}" "$keychain"
     fi
+    # Nested code first, or the signature of the app breaks.
+    [[ ! -f "$app/Contents/Helpers/kine" ]] ||
+        codesign --force --sign "$sha" --keychain "$keychain" -i com.amxv.steno.kine "$app/Contents/Helpers/kine"
     codesign --force --sign "$sha" --keychain "$keychain" "$app"
     if ! "$listed"; then
         restore_list
