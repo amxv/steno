@@ -166,7 +166,7 @@ nonisolated enum AgentHelp {
                    and the stills
           sheet    all stills on one picture, with their times: the cheapest look at a whole clip
           frame    one moment as a full-size picture; times are seconds in the clip
-          assert   exit status 0 if true, 3 if false, 4 if too much moved to tell
+          assert   exit status 0 if true, 3 if false, 4 if it can't tell
 
         In the folder: video.mp4 (its audio tracks are system audio and the microphone, in the order
         of `audio` in timeline.json), stills/, timeline.json and notes.json with speech and clicks.

@@ -63,7 +63,7 @@ These read clips that the user recorded with the screen shortcut. `<clip>` is a 
 | `steno clips show [<clip>] [--json]` | What the user said and clicked, where and when the screen changed, what flickered, and the stills, on one timeline. `--json` prints the recorder's timeline alone. |
 | `steno clips sheet [<clip>] <picture.png>` | Up to 20 stills on one picture, and their times. |
 | `steno clips frame [<clip>] --at <seconds> <picture.png>` | One moment as a full-size picture. |
-| `steno clips assert [<clip>] [--no-flicker] [--settles-within <seconds>]` | Exits 0 if true, 3 if false, and 4 if too much moved to tell. |
+| `steno clips assert [<clip>] [--no-flicker] [--settles-within <seconds>]` | Exits 0 if true, 3 if false, and 4 if it can't tell. |
 
 A command can't start a screen recording. Only the user can.
 
