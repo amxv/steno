@@ -2,8 +2,8 @@
 # Downloads the screen recorder, one exact release of https://github.com/amxv/kinescope,
 # checks it and prints the folder that holds it. Raise both values together.
 set -euo pipefail
-version=0.2.1
-sha256=e7920dfe368e6e5bf5c3aff836138e4ffa6f1ef14033eeedbf3ca7d77fd121a6
+version=0.3.2
+sha256=d77caed0a297b10450339ec43df0ce39329fef2d2f101ff4ef58810814353513
 
 name=kinescope-aarch64-apple-darwin
 cache=$(cd "$(dirname "$0")/.." && pwd)/.build/kine

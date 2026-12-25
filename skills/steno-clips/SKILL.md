@@ -12,7 +12,7 @@ steno clips text CLIP                              # what the user said and clic
 steno clips show CLIP                              # speech, clicks, changes, flickers and stills on one timeline
 steno clips sheet CLIP /tmp/overview.png           # all stills on one picture
 steno clips frame CLIP --at 7.4 /tmp/moment.png    # one moment, full size
-steno clips assert CLIP --no-flicker               # exit status 0 if true, 3 if false
+steno clips assert CLIP --no-flicker               # exit status 0 if true, 3 if false, 4 if too much moved to tell
 ```
 
 `CLIP` is the folder's name or path. Without it, commands use the latest clip.
