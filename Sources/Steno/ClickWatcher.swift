@@ -7,14 +7,12 @@ import StenoCore
 final class ClickWatcher {
     struct Click: Sendable {
         let time: Date
-        let on: String
+        var on: String
         let right: Bool
     }
 
     private(set) var clicks: [Click] = []
     private var monitor: Any?
-    /// One at a time, in the order of the clicks.
-    private var reading: Task<Void, Never>?
 
     init() {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
@@ -23,17 +21,20 @@ final class ClickWatcher {
             // Accessibility counts from the top left of the first display, AppKit from its bottom left.
             let place = NSEvent.mouseLocation
             let point = CGPoint(x: place.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - place.y)
-            MainActor.assumeIsolated { self?.note(point, time: time, right: right) }
+            MainActor.assumeIsolated {
+                self?.note(point, on: ClickedElement.window(at: place), time: time, right: right)
+            }
         }
     }
 
-    private func note(_ point: CGPoint, time: Date, right: Bool) {
-        let before = reading
-        // Look now, the click may close what was clicked. Only storing waits for the click before.
-        reading = Task {
-            let on = await ClickedElement.find(at: point)
-            await before?.value
-            if let on { clicks.append(Click(time: time, on: on, right: right)) }
+    /// Every click is kept. An app that is busy, such as one that is just coming forward, does not say
+    /// in time what was clicked, and then `window` is all there is.
+    private func note(_ point: CGPoint, on window: String, time: Date, right: Bool) {
+        let index = clicks.count
+        clicks.append(Click(time: time, on: window, right: right))
+        // Look now, the click may close what was clicked.
+        Task {
+            if let on = await ClickedElement.find(at: point) { clicks[index].on = on }
         }
     }
 
@@ -51,6 +52,15 @@ nonisolated enum ClickedElement {
     ]
     /// The words in these are the user's own.
     private static let fields: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
+
+    /// The app at a place in AppKit's coordinates. macOS knows it without asking the app.
+    @MainActor static func window(at place: NSPoint) -> String {
+        let window = NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)
+        guard window > 0, let found = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window)) as? [[CFString: Any]],
+              let pid = found.first?[kCGWindowOwnerPID] as? pid_t, pid != getpid(),
+              let name = NSRunningApplication(processIdentifier: pid)?.localizedName else { return "somewhere" }
+        return "somewhere in \(name)"
+    }
 
     @concurrent static func find(at point: CGPoint) async -> String? {
         let system = AXUIElementCreateSystemWide()
