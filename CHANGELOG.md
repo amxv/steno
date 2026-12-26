@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/amxv/steno/releases/tag/v0.6.1) - 2026-12-26
+
+### Changed
+
+- **steno now installs to the Applications folder in your home folder**, so it no longer needs an administrator account.
+- Existing installs move there by themselves after this update, with your settings, keys, dictionary, history and permissions. If macOS does ask for a permission again, allow it once more.
+
 ## [0.6.0](https://github.com/amxv/steno/releases/tag/v0.6.0) - 2026-12-26
 
 ### Added
