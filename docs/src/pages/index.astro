@@ -8,12 +8,13 @@ import Copy from "@lucide/astro/icons/copy";
 import DictationStage from "../components/DictationStage.astro";
 import Orb from "../components/Orb.astro";
 import ScreenContext from "../components/ScreenContext.astro";
+import ScreenRecording from "../components/ScreenRecording.astro";
 import { voiceBands } from "../lib/orb";
 import { siteConfig } from "../data/docs";
 import "../styles/landing.css";
 
-const title = "steno | Menu bar dictation for macOS";
-const description = "Tap fn to dictate into the app where you’re writing. Set your own vocabulary, choose a transcription provider and paste the finished text at your cursor.";
+const title = "steno | Dictation and screen recording for macOS";
+const description = "Dictate text, or record your screen and hand your agent a timestamped transcript of your words and clicks.";
 const installCommand = "curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash";
 // A few of the colors a recording can take, each caught at a different moment of speech.
 const swatches = [
@@ -30,6 +31,11 @@ const features = [
     title: "Dictate across apps",
     body: "Tap fn or set your own shortcut. Move to another field while speaking. When the text is ready, steno pastes at the cursor and keeps a copy on your clipboard.",
     link: "/docs/using-steno"
+  },
+  {
+    title: "Transcribe what your Mac plays",
+    body: "Turn on system audio, and a dictation takes in sound from other apps along with your voice, in one text of up to ten minutes. It doesn’t mark who is speaking.",
+    link: "/docs/using-steno#record-your-mic-and-system-audio"
   },
   {
     title: "Teach it your vocabulary",
@@ -88,9 +94,9 @@ const features = [
     <main id="main">
       <section class="intro wrap" aria-labelledby="headline">
         <div class="intro-copy">
-          <p class="label"><span class="indicator" aria-hidden="true"></span>Menu bar dictation for macOS</p>
-          <h1 id="headline">Your voice,<br /><em>at the cursor.</em></h1>
-          <p class="lede">Tap <kbd>fn</kbd>, speak, then tap again. steno turns your words into text and pastes them right where you’re writing.</p>
+          <p class="label"><span class="indicator" aria-hidden="true"></span>Dictation and screen recording for macOS</p>
+          <h1 id="headline">Say it.<br /><em>Or show it.</em></h1>
+          <p class="lede">Tap <kbd>fn</kbd> to dictate, and clean text lands where you’re writing. Press <kbd>fn</kbd> <kbd>shift</kbd> to record your screen, and your coding agent gets a timestamped transcript of what you said and clicked.</p>
           <div class="install">
             <code id="install-command">{installCommand}</code>
             <button type="button" class="copy" data-copy={installCommand} aria-label="Copy install command"><Copy class="copy-idle" size={16} stroke-width={1.75} /><Check class="copy-done" size={16} stroke-width={2} /></button>
@@ -100,32 +106,48 @@ const features = [
         </div>
         <DictationStage />
       </section>
-    <section class="colors" aria-labelledby="color-heading">
-      <div class="wrap">
-        <div class="colors-copy">
-          <p class="label"><span class="indicator" aria-hidden="true"></span>While you speak</p>
-          <h2 id="color-heading">A new color for <em>every recording.</em></h2>
-          <p>A small indicator floats at the bottom of your screen while steno listens. Each recording picks its own color. The ring around it rises with your voice, pitch by pitch, and rests when you pause.</p>
+      <section class="recording" id="recording" aria-labelledby="recording-heading">
+        <div class="wrap">
+          <div class="recording-copy">
+            <div>
+              <p class="label"><span class="indicator" aria-hidden="true"></span>Screen recording for agents</p>
+              <h2 id="recording-heading">Show your agent<br /><em>what you mean.</em></h2>
+            </div>
+            <p>steno can see your screen, and record it. Press <kbd>fn</kbd> <kbd>shift</kbd> and talk while you click through the problem. When you stop, it pastes this into your agent’s chat.</p>
+          </div>
+          <ScreenRecording />
+          <div class="closer">
+            <p>Your agent can look closer with the <code>steno</code> command: read the full timeline, save any moment as a picture, or check that nothing flickered. The recorder inside is <a href="https://github.com/amxv/kinescope">kinescope</a>, made for coding agents and open source.</p>
+            <a class="guide-link" href="/docs/using-steno#show-something-to-a-coding-agent">How screen recording works <span aria-hidden="true">→</span></a>
+          </div>
         </div>
-        <ul class="swatches" role="list" aria-hidden="true">
-          {swatches.map(({ hue, shift, time, loudness }, index) => (
-            <li><Orb id={`swatch-${index}`} hue={hue} shift={shift} bands={voiceBands(time, loudness)} /></li>
-          ))}
-        </ul>
-      </div>
-    </section>
+      </section>
       <section class="screen-context wrap" aria-labelledby="context-heading">
         <ScreenContext />
         <div class="context-copy">
-          <p class="label"><span class="indicator" aria-hidden="true"></span>Screen context</p>
+          <p class="label"><span class="indicator" aria-hidden="true"></span>Screen context for dictation</p>
           <h2 id="context-heading">Spelled the way <em>your screen spells it.</em></h2>
-          <p>While you speak, steno reads the window you started in: a screenshot, and the names and terms on it. Cleanup uses them to write a command, a colleague’s name or a product name the way it appears in front of you, not the way it sounded.</p>
+          <p>steno looks at your screen when you dictate, too. While you speak, it reads the window you started in: a screenshot, and the names and terms on it. Cleanup uses them to write a command, a colleague’s name or a product name the way it appears in front of you, not the way it sounded.</p>
           <ul>
             <li><b>Only that one window.</b> Not the rest of your screen or your other displays.</li>
             <li><b>Never passwords.</b> Password fields and password managers are not read.</li>
             <li><b>Nothing is saved.</b> The screenshot is used for that one dictation and never written to disk.</li>
           </ul>
           <a class="guide-link" href="/docs/cleanup#screen-context">How screen context works <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+      <section class="colors" aria-labelledby="color-heading">
+        <div class="wrap">
+          <div class="colors-copy">
+            <p class="label"><span class="indicator" aria-hidden="true"></span>While you speak</p>
+            <h2 id="color-heading">A new color for <em>every recording.</em></h2>
+            <p>A small indicator floats at the bottom of your screen while steno listens. Each recording picks its own color. The ring around it rises with your voice, pitch by pitch, and rests when you pause.</p>
+          </div>
+          <ul class="swatches" role="list" aria-hidden="true">
+            {swatches.map(({ hue, shift, time, loudness }, index) => (
+              <li><Orb id={`swatch-${index}`} hue={hue} shift={shift} bands={voiceBands(time, loudness)} /></li>
+            ))}
+          </ul>
         </div>
       </section>
       <section class="features wrap" aria-labelledby="feature-heading">

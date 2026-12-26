@@ -1,18 +1,28 @@
 ---
-// A small staged dictation: tap fn, the indicator appears and follows the voice, tap again, the text is pasted.
+// Small staged examples. A dictation: tap fn, the indicator appears and follows the voice, tap again, the text
+// is pasted. A screen recording: press fn-Shift, talk and click, tap fn, the transcript is pasted for an agent.
 // Without scripts or with reduced motion it shows the finished example, and the switch still changes it.
+import ArrowDownToLine from "@lucide/astro/icons/arrow-down-to-line";
+import Mic from "@lucide/astro/icons/mic";
+import Square from "@lucide/astro/icons/square";
+import X from "@lucide/astro/icons/x";
+import FieldNotes from "./FieldNotes.astro";
 import Orb from "./Orb.astro";
+import { recording } from "../data/recording";
 import { voiceBands } from "../lib/orb";
 
+// The start of the recording that the section below shows in full.
+const [phrase, ...events] = recording.lines.slice(0, 3);
 const samples = [
   { id: "message", name: "Message", spoken: "Let’s meet Tuesday, no wait, Thursday at noon.", pasted: "Let’s meet Thursday at noon." },
+  { id: "show", name: "Screen", spoken: phrase.text, pasted: [phrase, ...events].map(({ at, text }) => `${at} ${text}`).join(" ") },
   { id: "terminal", name: "Terminal", spoken: "git status dash dash short", pasted: "git status --short" }
 ];
 ---
 <fieldset class="stage" data-state="still">
-  <legend class="sr-only">Dictation example</legend>
+  <legend class="sr-only">Example</legend>
   <div class="stage-bar">
-    <span class="label" aria-hidden="true">Cleanup example</span>
+    <span class="label" aria-hidden="true">Example</span>
     <div class="switch">
       {samples.map(({ id, name }, index) => (
         <label><input type="radio" name="sample" value={id} checked={index === 0} />{name}</label>
@@ -27,7 +37,15 @@ const samples = [
     </div>
     <div class="window terminal" aria-hidden="true">
       <div class="chrome"><i></i><i></i><i></i><span>Terminal</span></div>
-      <p class="field"><span class="prompt">~ %</span><span class="pasted">{samples[1].pasted}</span><span class="caret"></span></p>
+      <p class="field"><span class="prompt">~ %</span><span class="pasted">{samples[2].pasted}</span><span class="caret"></span></p>
+    </div>
+    <div class="app show" aria-hidden="true"><FieldNotes rows={2} /></div>
+    <div class="window agent show" aria-hidden="true">
+      <div class="chrome"><i></i><i></i><i></i><span>Your agent</span></div>
+      <div class="field"><p class="pasted">
+        <span class="clip-head">Screen recording, 0:06<br />/Users/you/Movies/steno/{recording.name}</span>
+        {[phrase, ...events].map(({ at, text }) => <span class="clip-line"><i>{at}</i><span>{text}</span></span>)}
+      </p></div>
     </div>
     {samples.map(({ id, spoken, pasted }) => (
       <p class:list={["heard", id]}>
@@ -38,9 +56,10 @@ const samples = [
     ))}
     <div class="hud" aria-hidden="true">
       <Orb id="stage-orb" class="hud-orb" bands={voiceBands(0.9, 0.8)} />
+      <span class="hud-screen"><i></i><b>Screen&ensp;<span class="hud-time">0:04</span></b><Mic size={15} /><Square size={13} fill="currentColor" /><ArrowDownToLine size={15} /><em></em><X size={15} /></span>
       <span class="hud-pill"><i></i><b>Transcribing</b></span>
     </div>
-    <kbd class="fn" aria-hidden="true">fn</kbd>
+    <div class="keys" aria-hidden="true"><kbd class="key fn">fn</kbd><kbd class="key shift">shift</kbd></div>
   </div>
 </fieldset>
 
@@ -54,7 +73,8 @@ const samples = [
     const bars = [...stage.querySelectorAll<SVGLineElement>(".hud-orb .orb-ring line")];
     const core = stage.querySelector<SVGGElement>(".hud-orb .orb-core");
     const pill = stage.querySelector<HTMLElement>(".hud-pill b");
-    const key = stage.querySelector<HTMLElement>(".fn");
+    const time = stage.querySelector<HTMLElement>(".hud-time");
+    const keys = [...stage.querySelectorAll<HTMLElement>(".key")];
     const radios = [...stage.querySelectorAll<HTMLInputElement>("input[name=sample]")];
     const shown = bars.map(() => 0);
     let targets = bars.map(() => 0);
@@ -75,39 +95,63 @@ const samples = [
       for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
     }
 
-    async function tapKey(token: number) {
-      key?.classList.add("down");
+    async function tapKeys(pressed: HTMLElement[], token: number) {
+      for (const key of pressed) key.classList.add("down");
       await wait(170, token);
-      key?.classList.remove("down");
+      for (const key of pressed) key.classList.remove("down");
+    }
+
+    /** What the demo app shows, see FieldNotes. */
+    function app(values: Record<string, number>) {
+      for (const name of ["--press-sync", "--flash", "--updated"]) stage!.style.setProperty(name, String(values[name] ?? 0));
+    }
+
+    /** The click that the recorded phrase is about, and what goes wrong. */
+    async function clickSync(token: number) {
+      await wait(350, token);
+      app({ "--press-sync": 1 });
+      await wait(420, token);
+      app({ "--flash": 1 });
+      await wait(140, token);
+      app({ "--updated": 1 });
+      await wait(700, token);
     }
 
     async function play(sample: string, token: number) {
       const words = [...stage!.querySelectorAll<HTMLElement>(`.heard.${sample} .word`)];
+      const shows = sample === "show";
       for (const word of words) word.classList.remove("said");
+      for (const key of keys) key.classList.remove("down");
+      app({});
+      if (time) time.textContent = "0:00";
       state("idle");
       loudness = 0;
       await wait(900, token);
       recolor();
-      await tapKey(token);
+      await tapKeys(shows ? keys : keys.slice(0, 1), token);
       state("recording");
+      const began = performance.now();
       await wait(520, token);
       for (const word of words) {
         const text = word.textContent?.trim() ?? "";
         word.classList.add("said");
+        if (time) time.textContent = `0:0${Math.floor((performance.now() - began) / 1000)}`;
         loudness = 0.62 + 0.38 * Math.random();
         await wait(150 + 52 * text.length, token);
         loudness = 0;
         await wait(/[,.]$/.test(text) ? 380 : 70, token);
       }
+      if (shows) await clickSync(token);
+      if (time) time.textContent = `0:0${Math.floor((performance.now() - began) / 1000)}`;
       await wait(260, token);
-      await tapKey(token);
-      for (const label of ["Transcribing", "Cleaning up"]) {
+      await tapKeys(keys.slice(0, 1), token);
+      for (const label of shows ? ["Saving", "Transcribing"] : ["Transcribing", "Cleaning up"]) {
         if (pill) pill.textContent = label;
         state("working");
         await wait(720, token);
       }
       state("pasted");
-      await wait(3400, token);
+      await wait(shows ? 5200 : 3400, token);
     }
 
     async function loop(start: number) {
@@ -223,10 +267,34 @@ const samples = [
     font-weight: 550;
   }
   .hud-pill i { width: .85rem; height: .85rem; border: 2px solid #f4efe64d; border-top-color: #f4efe6; border-radius: 50%; }
-  .fn {
+  .hud-screen {
+    display: none;
+    align-items: center;
+    gap: .7rem;
+    padding: .55rem .9rem;
+    border-radius: 18px;
+    background: #3a352ecc;
+    box-shadow: inset 0 0 0 1px #ffffff1f, 0 10px 20px -10px #000000b3;
+    font-size: .82rem;
+    font-weight: 550;
+  }
+  .hud-screen b { font-weight: inherit; font-variant-numeric: tabular-nums; }
+  .hud-screen > i { width: 9px; height: 9px; border-radius: 50%; background: #ff453a; }
+  .hud-screen > em { width: 1px; height: 14px; background: #ffffff33; }
+  .app { width: 100%; }
+  .agent .field { padding: .8rem .85rem; }
+  .agent .pasted { margin: 0; font: .76rem/1.6 var(--mono); }
+  .clip-head { display: block; margin-bottom: .7rem; color: #f4efe68f; overflow-wrap: anywhere; }
+  .clip-line { display: grid; grid-template-columns: 2.6rem 1fr; }
+  .clip-line i { font-style: normal; color: #f4efe68f; }
+  .keys {
     position: absolute;
     left: clamp(1.1rem, 2.4vw, 1.9rem);
     bottom: clamp(1.1rem, 2.4vw, 1.9rem);
+    display: flex;
+    gap: .4rem;
+  }
+  .key {
     display: grid;
     place-items: end start;
     width: 2.7rem;
@@ -239,11 +307,18 @@ const samples = [
     font: 500 .72rem var(--mono);
     color: #f4efe6b3;
   }
-  .fn.down { transform: translateY(2px); box-shadow: inset 0 0 0 1px var(--orb-ring), 0 1px 0 #0b0907; color: #fff; }
+  .key.shift { display: none; width: 3.7rem; }
+  .stage:has([value="show"]:checked) .key.shift { display: grid; }
+  .key.down { transform: translateY(2px); box-shadow: inset 0 0 0 1px var(--orb-ring), 0 1px 0 #0b0907; color: #fff; }
 
   /* Which example shows. */
-  .terminal, .stage:has([value="terminal"]:checked) .message { display: none; }
-  .stage:has([value="terminal"]:checked) .terminal { display: block; }
+  .terminal, .show, .stage:not(:has([value="message"]:checked)) .message { display: none; }
+  .stage:has([value="terminal"]:checked) .terminal,
+  .stage:has([value="show"]:checked) .heard.show,
+  .stage:has([value="show"]:checked):is([data-state="idle"], [data-state="recording"]) .app,
+  .stage:has([value="show"]:checked):not([data-state="idle"], [data-state="recording"]) .agent { display: block; }
+  .stage:has([value="show"]:checked) .hud-orb { display: none; }
+  .stage:has([value="show"]:checked)[data-state="recording"] .hud-screen { display: inline-flex; }
 
   /* What each moment of the dictation shows. The "still" state shows the finished example. */
   .stage[data-state="still"] .hud-pill,
@@ -265,7 +340,7 @@ const samples = [
     .hud-orb, .hud-pill { transition: opacity .22s ease, transform .32s cubic-bezier(.3, 1.5, .5, 1); }
     .heard { transition: opacity .4s ease; }
     .word { transition: opacity .18s ease; }
-    .fn { transition: transform .08s ease, box-shadow .08s ease; }
+    .key { transition: transform .08s ease, box-shadow .08s ease; }
     .hud-pill i { animation: turn .8s linear infinite; }
     .stage[data-state="idle"] .caret, .stage[data-state="pasted"] .caret { animation: blink 1.1s steps(1) infinite; }
     .stage[data-state="pasted"] .pasted { animation: paste .7s ease-out; }

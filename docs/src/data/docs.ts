@@ -1,7 +1,7 @@
 export const siteConfig = {
   name: "steno",
-  strapline: "Dictation for macOS",
-  description: "Speak into any text field with a menu bar shortcut, optional cleanup and your own vocabulary.",
+  strapline: "Dictation and screen recording for macOS",
+  description: "Dictate into any text field, or record your screen and give a coding agent a timestamped transcript of what you said and clicked.",
   repoUrl: "https://github.com/amxv/steno"
 } as const;
 

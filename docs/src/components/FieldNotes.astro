@@ -1,0 +1,53 @@
+---
+// The demo app of the recording examples. Whatever surrounds it says what happens in it, with
+// custom properties from 0 to 1: --flash, --updated, --press-sync and --press-status.
+interface Props { title?: string; mockup?: boolean; rows?: number }
+const { title = "Fieldnotes", mockup = false, rows = 4 } = Astro.props;
+const notes = [
+  ["Harbor walk", "Low tide at 6:40, bring boots"],
+  ["Seed order", "Beans, chard, two kinds of kale"],
+  ["Reading list", "The harbor book, chapter 4"],
+  ["Bike repair", "New chain, check the rear brake"]
+];
+---
+<div class:list={["notes", { mockup }]}>
+  <div class="notes-bar"><i></i><i></i><i></i><span>{title}</span></div>
+  <div class="notes-head">
+    <b>Field notes</b>
+    {mockup ? <span class="notes-status saved">Saved</span> : <span class="notes-status"><span class="before">3 changes</span><span class="after">Updated</span></span>}
+    <span class="notes-sync">Sync</span>
+  </div>
+  <ul>
+    {notes.slice(0, rows).map(([name, text]) => <li><b>{name}</b>{text}</li>)}
+  </ul>
+</div>
+
+<style>
+  .notes { --green: #21614f; overflow: hidden; border-radius: 10px; background: #fffdf7; color: #26251f; box-shadow: 0 0 0 1px #00000026, 0 22px 40px -20px #000000d9; text-align: left; }
+  .notes-bar { display: flex; align-items: center; gap: 6px; height: 2rem; padding-inline: 1rem; background: #f1ede2; }
+  .notes-bar i { width: 9px; height: 9px; border-radius: 50%; background: #d3cdbe; }
+  .notes-bar span { margin-left: .5rem; font-size: .74rem; font-weight: 600; color: #6b675b; }
+  .notes-head { white-space: nowrap; display: flex; align-items: center; gap: .8rem; padding: .8rem 1rem; }
+  .notes-head > b { margin-right: auto; font: 500 1.3rem/1 var(--serif); letter-spacing: -.02em; color: var(--green); }
+  .notes-status { position: relative; display: grid; justify-items: end; font-size: .8rem; color: #5d5a50; }
+  .notes-status > * { grid-area: 1 / 1; }
+  .before { opacity: calc(1 - var(--updated, 0)); }
+  .after { position: relative; opacity: var(--updated, 0); }
+  .saved { color: var(--green); font-weight: 600; }
+  .notes-sync { position: relative; padding: .32rem .8rem; border-radius: 7px; background: var(--green); color: #fff; font-size: .8rem; font-weight: 600; }
+  /* Where the click lands. */
+  .notes-sync::after, .after::after {
+    content: "";
+    position: absolute;
+    inset: -5px -6px;
+    border: 2px solid var(--orb-b);
+    border-radius: 10px;
+    opacity: var(--press-sync, 0);
+  }
+  .after::after { opacity: var(--press-status, 0); }
+  .mockup .notes-sync::after { content: none; }
+  ul { position: relative; margin: 0; padding: 0; list-style: none; }
+  .notes:not(.mockup) ul::after { content: ""; position: absolute; inset: 0; background: #a9c4b8; opacity: var(--flash, 0); }
+  li { padding: .6rem 1rem; border-top: 1px solid #e7e2d5; font-size: .82rem; line-height: 1.4; color: #6b675b; }
+  li b { display: block; font-size: .92rem; font-weight: 600; color: #26251f; }
+</style>

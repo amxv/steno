@@ -1,0 +1,103 @@
+---
+// Every line of the transcript brings up its moment on the screen it came from.
+// Radio buttons do the switching, so it works without scripts. The script only plays it through.
+import FieldNotes from "./FieldNotes.astro";
+import { recording } from "../data/recording";
+
+const { lines, length, name } = recording;
+const facts = [
+  { title: "Your words", body: "What you say into the microphone, cleaned up like a dictation, each phrase at its time." },
+  { title: "Every click", body: "The button, link, tab or field by name. When an app doesn’t name it, you still get the app." },
+  { title: "Which app", body: "Each click says the app it was in, so your agent can follow you from one to the next." },
+  { title: "Picture and sound", body: "Video of the display you’re on, with system audio on its own track. Both stay on your Mac, and only your voice is transcribed." }
+];
+---
+<div class="clip">
+  <div class="desktop" aria-hidden="true">
+    <div class="front-app"><FieldNotes /></div>
+    <div class="other-app"><FieldNotes title="mockup.png" mockup rows={2} /></div>
+  </div>
+  <div class="paste">
+    <p class="paste-head">Screen recording, {length}<br />/Users/you/Movies/steno/{name}<br />Look closer with `steno clips show {name}`, see `steno help clips`.</p>
+    <fieldset class="moments">
+      <legend class="sr-only">Moments in the recording</legend>
+      {lines.map(({ at, kind, text }, index) => (
+        <label class:list={["moment", kind]}>
+          <input type="radio" name="moment" value={index} checked={index === 0} />
+          <time>{at}</time><span>{text}</span>
+        </label>
+      ))}
+    </fieldset>
+  </div>
+</div>
+<p class="clip-note">An example with a demo app, in steno’s own format. Pick a line to see its moment.</p>
+<dl class="facts">
+  {facts.map(({ title, body }) => <div><dt>{title}</dt><dd>{body}</dd></div>)}
+</dl>
+
+<script>
+  const clip = document.querySelector<HTMLElement>(".clip");
+  if (clip && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const moments = [...clip.querySelectorAll<HTMLInputElement>("input[name=moment]")];
+    let timer = 0;
+    const next = () => {
+      const now = moments.findIndex((moment) => moment.checked);
+      moments[(now + 1) % moments.length].checked = true;
+    };
+    const watch = new IntersectionObserver(([entry]) => {
+      clearInterval(timer);
+      if (entry.isIntersecting) timer = window.setInterval(next, 2600);
+    }, { threshold: 0.4 });
+    watch.observe(clip);
+    // From the first touch on it is the reader's.
+    for (const event of ["pointerdown", "keydown"]) {
+      clip.addEventListener(event, () => { watch.disconnect(); clearInterval(timer); }, { once: true });
+    }
+  }
+</script>
+
+<style>
+  .clip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(1.6rem, 4vw, 4rem); align-items: center; }
+  .desktop {
+    position: relative;
+    overflow: hidden;
+    padding: 1.4rem 6rem 8.4rem 1.4rem;
+    border-radius: 14px;
+    background: linear-gradient(150deg, color-mix(in srgb, var(--orb-a) 62%, #2a241d), color-mix(in srgb, var(--orb-b) 48%, #1d1814));
+    box-shadow: inset 0 0 0 1px #ffffff1f;
+  }
+  .front-app { position: relative; z-index: 1; }
+  .other-app { position: absolute; right: 1.4rem; bottom: 1.4rem; width: min(19rem, 72%); z-index: var(--other, 0); }
+  .other-app::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--orb-b); border-radius: 14px; opacity: var(--press-other, 0); }
+  /* What the screen shows at each line. */
+  .clip:has([value="1"]:checked) { --press-sync: 1; }
+  .clip:has([value="2"]:checked) { --flash: 1; }
+  .clip:has(:is([value="3"], [value="4"], [value="5"], [value="6"]):checked) { --updated: 1; }
+  .clip:has([value="4"]:checked) { --press-status: 1; }
+  .clip:has([value="6"]:checked) { --other: 2; --press-other: 1; }
+  .paste-head { margin: 0 0 1.1rem; padding-bottom: 1.1rem; border-bottom: 1px solid #ffffff1f; font: .74rem/1.75 var(--mono); color: #f4efe68f; overflow-wrap: anywhere; }
+  .moments { margin: 0; border: 0; padding: 0; min-inline-size: 0; }
+  .moment { position: relative; display: grid; grid-template-columns: 2.9rem 1fr; align-items: baseline; padding: .52rem .8rem; margin-inline: -.8rem; border-radius: 8px; line-height: 1.45; cursor: pointer; }
+  .moment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .moment time { font: .78rem var(--mono); color: #f4efe68f; }
+  .moment span { font-size: clamp(1.02rem, 1.35vw, 1.16rem); }
+  .moment:not(.said) span { font: .84rem/1.5 var(--mono); color: var(--orb-a); overflow-wrap: anywhere; }
+  .moment:hover { background: #ffffff0a; }
+  .moment:has(:checked) { background: #ffffff14; box-shadow: inset 2px 0 var(--orb-ring); }
+  .moment:has(:focus-visible) { outline: 2px solid var(--orb-a); outline-offset: 2px; }
+  .clip-note { max-width: 62ch; margin: 1.5rem 0 0; font-size: .85rem; line-height: 1.6; color: #f4efe68f; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(1.2rem, 2.6vw, 2.4rem); margin: clamp(2.6rem, 5vw, 4rem) 0 0; }
+  .facts div { padding-top: 1rem; border-top: 1px solid #ffffff2b; }
+  dt { font-weight: 600; }
+  dd { margin: .45rem 0 0; font-size: .95rem; line-height: 1.55; color: #f4efe6b8; }
+  @media (prefers-reduced-motion: no-preference) {
+    .moment { transition: background .25s ease; }
+  }
+  @media (max-width: 62rem) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 49rem) { .clip { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 30rem) {
+    .facts { grid-template-columns: minmax(0, 1fr); }
+    .desktop { padding: 1rem 2.4rem 8.4rem 1rem; }
+    .other-app { right: 1rem; bottom: 1rem; }
+  }
+</style>
