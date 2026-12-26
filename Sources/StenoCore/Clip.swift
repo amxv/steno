@@ -83,6 +83,42 @@ public struct Clip: Sendable {
         return Clip(folder: library.appending(path: date.formatted(style), directoryHint: .isDirectory))
     }
 
+    /// Such as `Screen recording 2026-12-23 at 14.39.00`, from the clip's own name.
+    public var title: String {
+        guard let name = folder.lastPathComponent.wholeMatch(of: /(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)(\d\d)/) else {
+            return "Screen recording \(folder.lastPathComponent)"
+        }
+        return "Screen recording \(name.1) at \(name.2).\(name.3).\(name.4)"
+    }
+
+    /// Copies the video for people, under a name that is still free. It appears there only once it is
+    /// whole. The first use can wait for the user to answer macOS, so it never runs on the main thread.
+    @concurrent public func export(to directory: URL = .downloadsDirectory) async throws -> URL {
+        let fm = FileManager.default
+        let staging = directory.appending(path: ".steno-\(UUID().uuidString).mp4")
+        defer { try? fm.removeItem(at: staging) }
+        try fm.copyItem(at: video, to: staging)
+        var number = 1
+        while true {
+            let file = directory.appending(path: number == 1 ? "\(title).mp4" : "\(title) \(number).mp4")
+            do {
+                try fm.moveItem(at: staging, to: file)
+                return file
+            } catch CocoaError.fileWriteFileExists { number += 1 }
+        }
+    }
+
+    /// Why `export` failed, for people. macOS names the staging file, which means nothing to them.
+    public static func exportProblem(_ error: any Error) -> Problem {
+        switch error {
+        case CocoaError.fileWriteNoPermission, CocoaError.fileReadNoPermission:
+            Problem(SystemPage.filesAndFolders.instruction, page: .filesAndFolders)
+        case CocoaError.fileWriteOutOfSpace: Problem("The disk is full.")
+        case CocoaError.fileNoSuchFile, CocoaError.fileReadNoSuchFile: Problem("The folder or the video is missing.")
+        default: Problem(error.localizedDescription)
+        }
+    }
+
     /// Finished clips, newest first. Other folders are never listed, and so never deleted.
     public static func all(in library: URL = library) -> [Clip] {
         let fm = FileManager.default

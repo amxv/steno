@@ -4,14 +4,24 @@ import StenoCore
 
 enum HUDState {
     case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false, audioOnly: Bool = false, systemAudio: Bool = false)
-    case screen(elapsed: Double)
+    case screen(elapsed: Double, end: (ScreenSession.Ending) -> Void)
     case working(String)
     case toast(String)
-    case error(String)
+    /// With a page, the message has a button that opens it.
+    case error(String, SystemPage? = nil)
+    static func error(_ problem: Problem) -> HUDState { .error(problem.text, problem.page) }
+
+    var hasButtons: Bool {
+        switch self {
+        case .screen, .error(_, .some): true
+        default: false
+        }
+    }
 }
 
 struct HUDContent: View {
     let state: HUDState
+    var open: (SystemPage) -> Void = { _ in }
 
     var body: some View {
         switch state {
@@ -45,6 +55,21 @@ struct HUDContent: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : audioOnly ? "Recording audio" : "Recording")
             .accessibilityValue(Text("\(Int(elapsed)) seconds\(systemAudio ? ", microphone and system audio" : "")"))
+        case let .screen(elapsed, end):
+            HStack(spacing: 10) {
+                Circle().fill(.red).frame(width: 9, height: 9)
+                Text("Screen  \(Clip.clock(elapsed))").monospacedDigit()
+                HStack(spacing: 2) {
+                    PillButton(icon: PillButton.stop, label: "Stop recording", action: { end(.clip) })
+                    PillButton(icon: PillButton.download, label: "Stop and save to Downloads", action: { end(.download) })
+                    // Set apart, because it can't be undone.
+                    Rectangle().fill(.primary.opacity(0.15)).frame(width: 1, height: 14).padding(.horizontal, 7)
+                    PillButton(icon: PillButton.discard, label: "Discard recording", action: { end(.discard) })
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         default:
             HStack(spacing: 10) {
                 switch state {
@@ -54,13 +79,11 @@ struct HUDContent: View {
                 case let .toast(message):
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(message)
-                case let .error(message):
+                case let .error(message, page):
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     Text(message)
-                case let .screen(elapsed):
-                    Circle().fill(.red).frame(width: 9, height: 9)
-                    Text("Screen  \(Clip.clock(elapsed))").monospacedDigit()
-                case .recording: EmptyView()
+                    if let page { OpenPageButton(page: page) { open(page) }.fixedSize() }
+                case .recording, .screen: EmptyView()
                 }
             }
             .font(.system(size: 13, weight: .medium))
@@ -91,14 +114,18 @@ final class HUDController {
     private var panel: NSPanel?
     private var host: NSHostingController<HUDContent>?
     private var dismissal: Task<Void, Never>?
+    /// Runs while the pill still takes clicks after its buttons went away.
+    private var letGo: Task<Void, Never>?
 
     func show(_ state: HUDState) {
         dismissal?.cancel()
+        dismissal = nil
         guard let screen = NSScreen.main else { return }
         let panel = layoutPanel(state, in: screen.visibleFrame)
         if !panel.isVisible { panel.orderFrontRegardless() }
         switch state {
         case .toast: dismiss(after: .seconds(1.6))
+        case .error(_, .some): dismiss(after: .seconds(20))
         case .error: dismiss(after: .seconds(5))
         default: break
         }
@@ -106,7 +133,11 @@ final class HUDController {
 
     func layoutPanel(_ state: HUDState, in visible: NSRect) -> NSPanel {
         let panel = self.panel ?? makePanel()
-        let view = HUDContent(state: state)
+        let view = HUDContent(state: state) { [weak self] page in
+            Permissions.open(page)
+            // The words stay for a moment, to find steno on the page.
+            if case let .error(message, _) = state { self?.show(.error(message)) }
+        }
         // The window's shadow can't follow layers that animate, so the floating indicator casts its own.
         if case .recording(_, _, _, false, false, false) = state { panel.hasShadow = false } else { panel.hasShadow = true }
         if let host {
@@ -117,13 +148,32 @@ final class HUDController {
             self.host = host
         }
         guard let host else { return panel }
-        let width = min(ceil(host.sizeThatFits(in: NSSize(width: 460, height: 160)).width), visible.width)
+        takeClicks(state, panel)
+        var width = min(ceil(host.sizeThatFits(in: NSSize(width: 460, height: 160)).width), visible.width)
+        if letGo != nil { width = max(width, panel.frame.width) }
         let fit = host.sizeThatFits(in: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
         let size = NSSize(width: width, height: max(36, ceil(fit.height)))
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 18, width: width, height: size.height),
                        display: true)
         host.view.frame = NSRect(origin: .zero, size: size)
         return panel
+    }
+
+    /// Only the buttons need the mouse, other pills let clicks through to the app below. After the
+    /// buttons are gone the pill keeps their place for a moment, so that the second half of a double
+    /// click doesn't land in that app.
+    private func takeClicks(_ state: HUDState, _ panel: NSPanel) {
+        if state.hasButtons {
+            letGo?.cancel()
+            letGo = nil
+            panel.ignoresMouseEvents = false
+        } else if !panel.ignoresMouseEvents, letGo == nil {
+            letGo = Task {
+                do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
+                panel.ignoresMouseEvents = true
+                letGo = nil
+            }
+        }
     }
 
     func pulse() {
@@ -134,6 +184,9 @@ final class HUDController {
             panel.animator().alphaValue = 1
         }
     }
+
+    /// Hides a message that would go away by itself.
+    func clearMessage() { if dismissal != nil { hide() } }
 
     func hide() {
         dismissal?.cancel()
@@ -159,6 +212,7 @@ final class HUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.contentView = NSView()
         self.panel = panel
         return panel

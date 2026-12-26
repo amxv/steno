@@ -143,3 +143,45 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     let old = try JSONDecoder().decode(Clip.Notes.self, from: Data(#"{"speech":[{"at":1,"text":"Hello"}],"clicks":[]}"#.utf8))
     #expect(old.speechState == .done && old.speech.count == 1)
 }
+
+@Test func theVideoIsExportedUnderAFreeDatedName() async throws {
+    let fm = FileManager.default
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? fm.removeItem(at: root) }
+    let clip = Clip(folder: root.appending(path: "2026-12-23-143900", directoryHint: .isDirectory))
+    let downloads = root.appending(path: "Downloads", directoryHint: .isDirectory)
+    try fm.createDirectory(at: clip.folder, withIntermediateDirectories: true)
+    try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+    try Data("video".utf8).write(to: clip.video)
+    try Data("mine".utf8).write(to: downloads.appending(path: "Screen recording 2026-12-23 at 14.39.00.mp4"))
+
+    let names = [try await clip.export(to: downloads), try await clip.export(to: downloads)].map(\.lastPathComponent)
+    #expect(names == ["Screen recording 2026-12-23 at 14.39.00 2.mp4", "Screen recording 2026-12-23 at 14.39.00 3.mp4"])
+    #expect(try fm.contentsOfDirectory(atPath: downloads.path).count == 3)
+    #expect(try Data(contentsOf: downloads.appending(path: "Screen recording 2026-12-23 at 14.39.00.mp4")) == Data("mine".utf8))
+    #expect(try Data(contentsOf: downloads.appending(path: names[0])) == Data("video".utf8))
+    #expect(fm.fileExists(atPath: clip.video.path))
+}
+
+@Test func aFailedExportSaysWhyAndLeavesNothingBehind() async throws {
+    let fm = FileManager.default
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let locked = root.appending(path: "Downloads", directoryHint: .isDirectory)
+    defer {
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path)
+        try? fm.removeItem(at: root)
+    }
+    let clip = Clip(folder: root.appending(path: "2026-12-23-143900", directoryHint: .isDirectory))
+    try fm.createDirectory(at: clip.folder, withIntermediateDirectories: true)
+    try fm.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+    try Data("video".utf8).write(to: clip.video)
+    do {
+        _ = try await clip.export(to: locked)
+        Issue.record("The folder is not writable")
+    } catch {
+        #expect(Clip.exportProblem(error).page == .filesAndFolders)
+    }
+    #expect(try fm.contentsOfDirectory(atPath: locked.path).isEmpty)
+    #expect(fm.fileExists(atPath: clip.video.path))
+    #expect(Clip.exportProblem(CocoaError(.fileWriteOutOfSpace)) == Problem("The disk is full."))
+}

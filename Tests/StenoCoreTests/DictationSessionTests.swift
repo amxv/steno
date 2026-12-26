@@ -43,7 +43,7 @@ private func transcribing() -> DictationSession {
     #expect(session.state == .cleaning)
     #expect(session.handle(.toggle) == [.pulse])
     var cancelled = session
-    #expect(cancelled.handle(.cancel) == [.reset])
+    #expect(cancelled.handle(.cancel) == [.keepCancelled, .reset])
     #expect(cancelled.handle(.cleaned("late", skipped: false)).isEmpty)
     var success = session
     #expect(success.handle(.cleaned("Hello.", skipped: false)) == [.deliver("Hello.")])
@@ -102,10 +102,61 @@ private func transcribing() -> DictationSession {
     _ = stopping.handle(.toggle)
     var delivering = transcribing()
     _ = delivering.handle(.transcribed("hi", cleanupEnabled: false))
-    for var session in [preparing, recording(), stopping, transcribing(), delivering] {
-        #expect(session.handle(.cancel) == [.reset])
+    #expect(preparing.handle(.cancel) == [.reset])
+    for var session in [recording(), stopping, transcribing(), delivering] {
+        #expect(session.handle(.cancel) == [.keepCancelled, .reset])
+        #expect(session.recordingForRetry == nil)
         #expect(session.state == .idle)
         #expect(session.handle(.transcribed("late", cleanupEnabled: false)).isEmpty)
         #expect(session.handle(.ready).isEmpty)
     }
+}
+
+@Test func aRecoveredDictationIsCopiedAndNeverPasted() {
+    let audio = RecordedAudio(file: file, duration: 4)
+    var session = transcribing()
+    _ = session.handle(.cancel)
+    #expect(session.handle(.recover(audio)) == [.transcribe(audio)])
+    var plain = session
+    #expect(plain.handle(.transcribed("hello", cleanupEnabled: false)) == [.copy("hello")])
+    #expect(session.handle(.transcribed("hello", cleanupEnabled: true)) == [.clean("hello")])
+    #expect(session.handle(.cleaned("Hello.", skipped: false)) == [.copy("Hello.")])
+    #expect(session.handle(.delivered(pastePosted: false)) == [.reset, .toast("Copied to clipboard")])
+
+    // The next dictation is pasted again.
+    _ = session.handle(.toggle)
+    _ = session.handle(.ready)
+    _ = session.handle(.toggle)
+    _ = session.handle(.recordingFinished(audio))
+    #expect(session.handle(.transcribed("next", cleanupEnabled: false)) == [.deliver("next")])
+}
+
+@Test func aFailedRecoveryWaitsForRetryAndACancelledOneIsKeptAgain() {
+    let audio = RecordedAudio(file: file, duration: 4)
+    var session = DictationSession()
+    _ = session.handle(.recover(audio))
+    var cancelled = session
+    #expect(cancelled.handle(.cancel) == [.keepCancelled, .reset])
+    #expect(session.handle(.failure("Offline")) == [.reset, .error("Offline")])
+    #expect(session.recordingForRetry == audio)
+    #expect(session.handle(.retry) == [.transcribe(audio)])
+    #expect(session.handle(.transcribed("hello", cleanupEnabled: false)) == [.copy("hello")])
+}
+
+@Test func recoveryNeitherInterruptsADictationNorReplacesOneWaitingForRetry() {
+    let audio = RecordedAudio(file: URL(filePath: "/tmp/other.m4a"), duration: 4)
+    var busy = recording()
+    #expect(busy.handle(.recover(audio)).isEmpty)
+    #expect(busy.state == .recording)
+    var failed = transcribing()
+    _ = failed.handle(.failure("Offline"))
+    #expect(failed.handle(.recover(audio)).isEmpty)
+    #expect(failed.recordingForRetry?.file == file)
+}
+
+@Test func aCancelledAudioMessageIsNotKept() {
+    var session = DictationSession()
+    _ = session.handle(.toggleAudio)
+    _ = session.handle(.ready)
+    #expect(session.handle(.cancel) == [.reset])
 }

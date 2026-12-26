@@ -15,6 +15,8 @@ It reports the signature, Accessibility, Microphone and Screen Recording, the fn
 
 ## Install and permissions
 
+**A message says steno isn't allowed to do something.** Click **Open Settings** on it, turn steno on in the list, and try again. Screen Recording and system audio work only after you reopen steno. A screen recording that couldn't be saved to Downloads is still in `~/Movies/steno`, and **Copy Last Video** in the menu copies it.
+
 **The installer can't write to /Applications.** Run it from an administrator account.
 
 **An update fails with "Operation not permitted".** Allow your terminal in System Settings → Privacy & Security → App Management, reopen it and run the installer again.

@@ -45,7 +45,7 @@ final class Permissions: ObservableObject {
                 refresh()
             }
         } else {
-            Self.openSettings("com.apple.preference.security?Privacy_Microphone")
+            Self.open(.microphone)
         }
     }
 
@@ -53,7 +53,7 @@ final class Permissions: ObservableObject {
         requestedAccessibility = true
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
-        Self.openSettings("com.apple.preference.security?Privacy_Accessibility")
+        Self.open(.accessibility)
         refresh()
     }
 
@@ -62,10 +62,12 @@ final class Permissions: ObservableObject {
     func requestScreenRecording() {
         requestedScreenRecording = true
         if status.screenRecording || !CGRequestScreenCaptureAccess() {
-            Self.openSettings("com.apple.preference.security?Privacy_ScreenCapture")
+            Self.open(.screenRecording)
         }
         refresh()
     }
+
+    static func open(_ page: SystemPage) { NSWorkspace.shared.open(page.url) }
 
     static func openSettings(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:\(pane)") { NSWorkspace.shared.open(url) }
@@ -94,6 +96,9 @@ struct PermissionsView: View {
                 permissions.requestMicrophone()
             }
             LabeledContent("Accessibility", value: permissions.status.accessibility ? "Granted" : "Not granted")
+            if !permissions.status.accessibility, SystemPage.accessibility.title != "Accessibility" {
+                Text("macOS calls this page “\(SystemPage.accessibility.title)”.")
+            }
             Button("Open Accessibility Settings…") { permissions.requestAccessibility() }
             LabeledContent {
                 Text(permissions.status.screenRecording ? "Granted" : "Not granted")

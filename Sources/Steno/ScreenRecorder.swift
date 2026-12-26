@@ -7,8 +7,6 @@ import StenoCore
 /// runs only while it records, so steno stays small and a failed recording can't take it down.
 /// The clip's path and text go to the clipboard for a coding agent.
 final class ScreenRecorder {
-    enum State { case idle, starting, recording, saving }
-
     /// Nil in a build without the recorder.
     static let helper: URL? = {
         let url = Bundle.main.bundleURL.appending(path: "Contents/Helpers/kine")
@@ -21,19 +19,20 @@ final class ScreenRecorder {
     private let model: AppModel
     private let hud = HUDController()
     private let log = Logger(subsystem: "com.amxv.steno", category: "screen")
-    private(set) var state = State.idle { didSet { onStateChange?() } }
-    var isFilming: Bool { state == .starting || state == .recording }
+    private var session = ScreenSession() { didSet { if session != oldValue { onStateChange?() } } }
+    var state: ScreenSession.State { session.state }
+    var isFilming: Bool { session.isFilming }
     private(set) var last: Clip?
     var onStateChange: (() -> Void)?
 
     private var process: Process?
+    private var filmed: Clip?
     private var clicks: ClickWatcher?
     private var pages: PageNames?
     /// Opens the providers' connections while the user speaks, as for a dictation.
     private let probe = RecordingProbe()
     private var ticker: Timer?
     private var began = Date.now
-    private var discarding = false
     private var speaks = false
     private var asked = ContinuousClock.now
     private var completion: Task<Void, Never>?
@@ -48,27 +47,40 @@ final class ScreenRecorder {
         case .idle:
             asked = .now
             Task { await record() }
-        case .starting, .recording: stop()
+        case .starting, .recording: end(.clip)
         case .saving: hud.pulse()
         }
     }
 
-    func discard() {
-        guard isFilming else { return }
-        discarding = true
-        stop()
-    }
-
-    /// kine finishes the clip on its own after steno is gone.
-    func quit() {
+    func end(_ ending: ScreenSession.Ending) {
+        guard session.end(ending) else { return }
+        ticker?.invalidate()
         stopWatching()
         process?.interrupt()
+        hud.show(.working(ending == .discard ? "Discarding" : "Saving"))
+    }
+
+    /// kine finishes the clip on its own after steno is gone. A discarded one must not be left behind.
+    func quit() {
+        stopWatching()
+        if session.ending == .discard, let process, let filmed {
+            kill(process.processIdentifier, SIGKILL)
+            process.waitUntilExit()
+            do { try remove(filmed) } catch {
+                log.error("Discarded clip was not removed: \(error.localizedDescription, privacy: .public)")
+            }
+        } else {
+            process?.interrupt()
+        }
         completion?.cancel()
     }
 
     func remindHowToStop() {
         hud.show(.toast("Recording the screen. Tap your dictation shortcut to stop."))
     }
+
+    /// Makes room for the indicator of a dictation.
+    func clearMessage() { if state == .idle { hud.clearMessage() } }
 
     func copyVideo() {
         guard let last else { return }
@@ -77,23 +89,18 @@ final class ScreenRecorder {
         hud.show(.toast("Video copied"))
     }
 
-    private func stop() {
-        guard state != .saving else { return }
-        state = .saving
-        ticker?.invalidate()
-        stopWatching()
-        process?.interrupt()
-        hud.show(.working(discarding ? "Discarding" : "Saving"))
+    private func remove(_ clip: Clip) throws {
+        guard FileManager.default.fileExists(atPath: clip.folder.path) else { return }
+        try FileManager.default.removeItem(at: clip.folder)
     }
 
     private func record() async {
         guard let helper = Self.helper else { return hud.show(.error("This build of steno has no screen recorder.")) }
         guard CGPreflightScreenCaptureAccess() else {
             _ = CGRequestScreenCaptureAccess()
-            return hud.show(.error("Allow Screen Recording in Settings → Permissions, then reopen steno."))
+            return hud.show(.error(Problem("Screen Recording is off.", missing: .screenRecording)))
         }
-        state = .starting
-        discarding = false
+        guard session.start() else { return }
         // Asking again costs time, also when the answer is known.
         let microphone = switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: true
@@ -107,17 +114,18 @@ final class ScreenRecorder {
             try FileManager.default.createDirectory(at: Clip.library, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             let error = try await run(helper, into: clip, microphone: microphone)
-            guard !discarding else {
-                try? FileManager.default.removeItem(at: clip.folder)
+            guard session.ending != .discard else {
+                try remove(clip)
                 reset()
                 return hud.show(.toast("Discarded"))
             }
             if let error { throw Failure(errorDescription: error) }
             try finish(clip, microphone: microphone)
         } catch {
-            log.error("Screen recording failed: \(error.localizedDescription, privacy: .public)")
+            let problem = session.ending == .discard ? "The recording could not be discarded." : "Screen recording failed."
+            log.error("\(problem, privacy: .public) \(error.localizedDescription, privacy: .public)")
             reset()
-            hud.show(.error("Screen recording failed. \(error.localizedDescription)"))
+            hud.show(.error("\(problem) \(error.localizedDescription)"))
         }
     }
 
@@ -135,15 +143,19 @@ final class ScreenRecorder {
         process.standardError = errors
         try process.run()
         self.process = process
+        filmed = clip
         pages = PageNames()
         // Only now, because drawing it takes longer than starting kine.
         hud.show(.working("Starting"))
-        defer { self.process = nil }
+        defer {
+            self.process = nil
+            filmed = nil
+        }
         async let complaint = Self.text(of: errors.fileHandleForReading)
         var complete = false
         for try await line in output.fileHandleForReading.bytes.lines {
             switch try? JSONDecoder().decode(Event.self, from: Data(line.utf8)).event {
-            case "ready" where state == .starting:
+            case "ready" where session.ready():
                 let waited = asked.duration(to: .now).secondsValue
                 log.info("Screen recording began after \(waited, privacy: .public) s")
                 recordingBegan()
@@ -151,6 +163,7 @@ final class ScreenRecorder {
             default: break
             }
         }
+        session.ended()
         let message = await complaint
         ticker?.invalidate()
         stopWatching()
@@ -163,17 +176,20 @@ final class ScreenRecorder {
     }
 
     private func recordingBegan() {
-        state = .recording
         began = .now
         clicks = ClickWatcher()
         if speaks { probe.begin(model.transcriptionPipeline) {} }
-        hud.show(.screen(elapsed: 0))
+        showTime()
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.state == .recording else { return }
-                self.hud.show(.screen(elapsed: Date.now.timeIntervalSince(self.began)))
+                self.showTime()
             }
         }
+    }
+
+    private func showTime() {
+        hud.show(.screen(elapsed: Date.now.timeIntervalSince(began), end: { [weak self] in self?.end($0) }))
     }
 
     private func finish(_ clip: Clip, microphone: Bool) throws {
@@ -191,38 +207,65 @@ final class ScreenRecorder {
         Clip.prune()
         log.info("Screen clip saved, \(timeline.seconds, privacy: .public) s")
         hud.show(.working(track == nil ? "Saving" : "Transcribing"))
+        let download = session.ending == .download ? Task { await self.download(clip) } : nil
         completion = Task {
             let work = Task { await complete(clip, track: track, timeline: timeline, notes: notes) }
-            await withTaskCancellationHandler { await deliver(clip, timeline: timeline, saved: notes, when: work) } onCancel: { work.cancel() }
+            await withTaskCancellationHandler { await deliver(clip, timeline: timeline, saved: notes, when: work, download: download) } onCancel: { work.cancel() }
         }
     }
 
     /// Pastes and copies the clip with the words, like a dictation. If they take too long that
     /// happens without them, and the clipboard gets them later, unless the user has copied something
-    /// else since.
-    private func deliver(_ clip: Clip, timeline: Clip.Timeline, saved: Clip.Notes, when work: Task<Clip.Notes, Never>) async {
+    /// else since. A download only copies them, and says so once the video is in Downloads.
+    private func deliver(_ clip: Clip, timeline: Clip.Timeline, saved: Clip.Notes, when work: Task<Clip.Notes, Never>,
+                         download: Task<Problem?, Never>?) async {
         var inTime: Clip.Notes?
         let waiting = Task { inTime = await work.value }
         let deadline = ContinuousClock.now + Self.patience
         while inTime == nil, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
-        let target = await Paster.find()
-        let pasted = Paster.put(clip.text(timeline, notes: inTime ?? saved), into: target) == true
-        let copied = NSPasteboard.general.changeCount
+        let text = clip.text(timeline, notes: inTime ?? saved)
+        var done = "Saved to Downloads"
+        var problem: Problem?
+        let copied: Int
+        if let download {
+            _ = Paster.copy(text)
+            copied = NSPasteboard.general.changeCount
+            problem = await download.value
+        } else {
+            done = Paster.put(text, into: await Paster.find()) == true ? "Pasted" : "Copied"
+            copied = NSPasteboard.general.changeCount
+        }
         reset()
-        let done = "\(pasted ? "Pasted" : "Copied"), \(Clip.clock(timeline.seconds))"
-        if let inTime { return report(inTime, done) }
-        hud.show(.toast("\(done). Your words will be on the clipboard"))
+        done += ", \(Clip.clock(timeline.seconds))"
+        if let problem {
+            hud.show(.error("Could not save to Downloads. The clip is in ~/\u{2060}Movies/\u{2060}steno.\n\(problem.text)", problem.page))
+        } else if let inTime { return report(inTime, done, download: download != nil) }
+        if problem == nil { hud.show(.toast("\(done). Your words will be on the clipboard")) }
         await waiting.value
+        // With a problem on screen the words come quietly.
         guard !Task.isCancelled, let inTime, NSPasteboard.general.changeCount == copied else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(clip.text(timeline, notes: inTime), forType: .string)
-        if state == .idle { report(inTime, "Copied with your words") }
+        if state == .idle, problem == nil { report(inTime, "Copied with your words") }
     }
 
-    private func report(_ notes: Clip.Notes, _ words: String) {
-        if case .failed = notes.speechState { hud.show(.error("Copied without your words. \(notes.speechError ?? "")")) }
+    private func report(_ notes: Clip.Notes, _ words: String, download: Bool = false) {
+        if case .failed = notes.speechState {
+            hud.show(.error("\(download ? "Saved to Downloads, copied" : "Copied") without your words. \(notes.speechError ?? "")"))
+        }
         else { hud.show(.toast(words)) }
+    }
+
+    /// Returns what went wrong, if anything.
+    private func download(_ clip: Clip) async -> Problem? {
+        do {
+            _ = try await clip.export()
+            return nil
+        } catch {
+            log.error("Download failed: \(error.localizedDescription, privacy: .public)")
+            return Clip.exportProblem(error)
+        }
     }
 
     /// Finds out what was said, and saves it.
@@ -262,6 +305,6 @@ final class ScreenRecorder {
         clicks = nil
         pages = nil
         hud.hide()
-        state = .idle
+        session.reset()
     }
 }

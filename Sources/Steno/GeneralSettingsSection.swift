@@ -14,7 +14,9 @@ final class GeneralSettingsControls: ObservableObject {
         }
     }
     @Published private(set) var loginStatus = SMAppService.mainApp.status
-    @Published private(set) var message = ""
+    @Published private(set) var message = "" { didSet { page = nil } }
+    /// What fixes the problem in `message`, if a permission does.
+    @Published private(set) var page: SystemPage?
     private var captureID = UUID()
     private let app: AppModel
 
@@ -22,7 +24,8 @@ final class GeneralSettingsControls: ObservableObject {
 
     func begin(_ shortcut: Shortcut) {
         guard let monitor, monitor.isEnabled else {
-            message = "Allow Accessibility in Permissions to record a hotkey."
+            message = "Recording a shortcut needs Accessibility.\n\(SystemPage.accessibility.instruction) If it is on already, reopen steno."
+            page = .accessibility
             return
         }
         message = ""
@@ -123,7 +126,7 @@ struct GeneralSettingsSection: View {
             if ScreenRecorder.helper != nil {
                 shortcut(.screen, "Screen shortcut", "Tap to record the display with the pointer, your mic and system audio, then tap it or the dictation shortcut to paste the path and what you said into a coding agent's chat. The newest \(Clip.kept) are kept in ~/Movies/steno.", app.settings.screenHotkey)
             }
-            if !controls.message.isEmpty { SettingsMessage(controls.message) }
+            if !controls.message.isEmpty { SettingsMessage(controls.message, page: controls.page) }
         } header: {
             Text("Dictation")
         } footer: {
@@ -168,9 +171,21 @@ struct KeyCap: View {
 /// An inline error or status message inside a settings section.
 struct SettingsMessage: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    let page: SystemPage?
+    init(_ text: String, page: SystemPage? = nil) {
+        self.text = text
+        self.page = page
+    }
 
     var body: some View {
+        if let page {
+            LabeledContent { Button("Open Settings") { Permissions.open(page) } } label: { label }
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
             .symbolRenderingMode(.multicolor)
             .foregroundStyle(.secondary)

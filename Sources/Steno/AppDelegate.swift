@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var discardItem: NSMenuItem?
     private var videoItem: NSMenuItem?
     private var retryItem: NSMenuItem?
+    private var recoverItem: NSMenuItem?
     private var microphoneItem: NSMenuItem?
     private var terminationSignal: DispatchSourceSignal?
     private var settingsWindow: NSWindow?
@@ -56,9 +57,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictation.onStateChange = { [weak self] in
             guard let self else { return }
             eventTap?.setDictationActive(dictation.session.state != .idle)
+            if dictation.session.state != .idle { screen.clearMessage() }
             refreshDictationMenu()
         }
-        screen.onStateChange = { [weak self] in self?.refreshDictationMenu() }
+        screen.onStateChange = { [weak self] in
+            guard let self else { return }
+            if screen.state != .idle { dictation.clearMessage() }
+            refreshDictationMenu()
+        }
         dictation.onMissingKey = { [weak self] in self?.openSettings() }
         // Give an installer-requested quit the same cleanup path as the Quit menu item.
         signal(SIGTERM, SIG_IGN)
@@ -123,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let history = HistoryMenu(store: HistoryStore(file: historyFile))
         self.history = history
         dictation.onDelivery = history.append
+        recoverItem = menu.addItem(withTitle: "Recover Cancelled Dictation", action: #selector(recoverDictation), keyEquivalent: "")
+        recoverItem?.target = self
         menu.addItem(withTitle: "Recent", action: nil, keyEquivalent: "").submenu = history.menu
         menu.addItem(withTitle: "Add Word…", action: #selector(addWord), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -200,15 +208,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleScreen() {
         guard screen.state != .idle || dictation.session.state == .idle else { return NSSound.beep() }
+        dictation.clearMessage()
         screen.toggle()
     }
 
-    @objc private func discardScreen() { screen.discard() }
+    @objc private func discardScreen() { screen.end(.discard) }
     @objc private func copyVideo() { screen.copyVideo() }
     @objc private func retryDictation() { dictation.retry() }
 
+    @objc private func recoverDictation() { dictation.recover() }
+
     @objc private func openMicrophoneSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        Permissions.open(.microphone)
     }
 
     private func refreshDictationMenu() {
@@ -216,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let active = state != .idle
         retryItem?.isHidden = active || dictation.session.recordingForRetry == nil
         toggleItem?.title = active ? "Stop Dictation" : "Start Dictation"
+        recoverItem?.isHidden = !dictation.canRecover
         let canToggle = [.idle, .preparing, .recording].contains(state)
         toggleItem?.isHidden = active && dictation.session.audioOnly
         toggleItem?.action = canToggle ? #selector(toggleDictation) : nil

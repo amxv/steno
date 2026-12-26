@@ -54,7 +54,7 @@ struct CleanupSettingsSection: View {
             }
             .disabled(!app.settings.cleanup.enabled)
             if app.settings.cleanup.enabled && app.settings.cleanup.screenContext && !screenRecording {
-                SettingsMessage("Screen Recording is off, so cleanup gets only the names steno reads through Accessibility. Allow it in Permissions.")
+                SettingsMessage("Screen Recording is off, so cleanup gets only the names steno reads through Accessibility.\n\(SystemPage.screenRecording.instruction)", page: .screenRecording)
             }
             if !toggleError.isEmpty { SettingsMessage(toggleError) }
         } footer: {

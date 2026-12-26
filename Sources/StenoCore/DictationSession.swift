@@ -22,19 +22,25 @@ public struct DictationSession {
     }
     public enum Event {
         /// `copied` is nil when the path went to the `steno record` command instead of the clipboard.
-        case toggle, toggleAudio, saved(copied: Bool?), ready, cancel, retry, limitReached, deviceChanged
+        case toggle, toggleAudio, saved(copied: Bool?), ready, cancel, retry, recover(RecordedAudio), limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
         case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
-        case delivered(pastePosted: Bool), failure(String)
+        case delivered(pastePosted: Bool), failure(String, SystemPage? = nil)
     }
     public enum Effect: Equatable {
-        case prepare, startRecording, stopRecording, reset, pulse
-        case save(RecordedAudio), transcribe(RecordedAudio), clean(String), deliver(String), toast(String), error(String)
+        /// `keepCancelled` comes before the `reset` that would delete the recording.
+        case prepare, startRecording, stopRecording, keepCancelled, reset, pulse
+        case save(RecordedAudio), transcribe(RecordedAudio), clean(String), deliver(String), copy(String), toast(String), error(String, SystemPage? = nil)
     }
+    /// Seconds. Anything shorter is a slip of the finger.
+    public static let shortest = 0.3
     public private(set) var state = State.idle
     public private(set) var recordingForRetry: RecordedAudio?
     public private(set) var audioOnly = false
     private var retrySave = false
+    /// A recovered dictation only goes to the clipboard, also after a Retry. The user has moved on from
+    /// the field it was meant for.
+    private var onlyCopies = false
     private var cleanupSkipped = false
     public init() {}
 
@@ -48,6 +54,7 @@ public struct DictationSession {
         case (.preparing, .ready):
             recordingForRetry = nil
             retrySave = false
+            onlyCopies = false
             state = .recording
             return [.startRecording]
         case (.idle, .retry):
@@ -65,10 +72,20 @@ public struct DictationSession {
             state = .stopping
             return [.stopRecording]
         case (.stopping, .recordingFinished(let audio)):
-            guard audio.duration >= 0.3 else { state = .idle; return [.reset] }
+            guard audio.duration >= Self.shortest else { state = .idle; return [.reset] }
             recordingForRetry = audio
             retrySave = audioOnly
             if audioOnly { state = .saving; return [.save(audio)] }
+            state = .transcribing
+            return [.transcribe(audio)]
+        case (.idle, .recover(let audio)):
+            // One recording waits for Retry at a time, and this must not push it out.
+            guard recordingForRetry == nil else { return [] }
+            recordingForRetry = audio
+            retrySave = false
+            audioOnly = false
+            cleanupSkipped = false
+            onlyCopies = true
             state = .transcribing
             return [.transcribe(audio)]
         case (.saving, .saved(let copied)):
@@ -87,11 +104,11 @@ public struct DictationSession {
                 return [.clean(text)]
             }
             state = .delivering
-            return [.deliver(text)]
+            return [onlyCopies ? .copy(text) : .deliver(text)]
         case (.cleaning, .cleaned(let text, let skipped)):
             cleanupSkipped = skipped
             state = .delivering
-            return [.deliver(text)]
+            return [onlyCopies ? .copy(text) : .deliver(text)]
         case (.delivering, .delivered(let pastePosted)):
             state = .idle
             if cleanupSkipped {
@@ -103,12 +120,13 @@ public struct DictationSession {
         case (.idle, _):
             return []
         case (_, .cancel), (.preparing, .toggle), (.preparing, .toggleAudio):
-            if state != .preparing { recordingForRetry = nil }
+            let recorded = state != .preparing
+            if recorded { recordingForRetry = nil }
             state = .idle
-            return [.reset]
-        case (_, .failure(let message)):
+            return recorded && !audioOnly ? [.keepCancelled, .reset] : [.reset]
+        case (_, .failure(let message, let page)):
             state = .idle
-            return [.reset, .error(message)]
+            return [.reset, .error(message, page)]
         default:
             return []
         }

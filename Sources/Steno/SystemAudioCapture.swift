@@ -16,7 +16,7 @@ final class SystemAudioCapture {
 
     struct Unavailable: LocalizedError {
         var errorDescription: String? {
-            "Could not record mic and system audio. Check System Settings → Privacy & Security → Screen & System Audio Recording."
+            "Could not record mic and system audio.\n\(SystemPage.systemAudio.instruction)"
         }
     }
 

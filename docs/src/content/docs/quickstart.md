@@ -17,10 +17,10 @@ steno appears as a waveform in the menu bar. It updates itself once a day. The i
 
 ## Grant access
 
-Choose **Settings…** from the waveform menu and open **Permissions**. steno opens it for you while something is missing.
+Choose **Settings…** from the waveform menu and open **Permissions**. steno opens it for you while something is missing. If you run into a missing permission later, the message has an **Open Settings** button that takes you to the right page of System Settings.
 
 - **Microphone** to record.
-- **Accessibility** for the shortcut and for pasting into the focused field. If the shortcut still doesn't work after you grant it, click **Relaunch steno**.
+- **Accessibility** for the shortcut and for pasting into the focused field. macOS 27 calls it **Device Control and Data Access**. If the shortcut still doesn't work after you grant it, click **Relaunch steno**.
 - **Screen Recording** is optional. It lets cleanup see the window you dictate into, to spell names the way they appear there. macOS applies it after steno relaunches.
 
 ## Add your keys

@@ -32,6 +32,17 @@ final class DictationController {
     /// starting in a window is how the user picks what cleanup sees.
     private var screenContext: ScreenContext?
     private var screenTask: Task<Void, Never>?
+    /// The recording being worked on, until `reset`.
+    private var heard: RecordedAudio?
+    private struct Cancelled {
+        let audio: Data
+        let duration: TimeInterval
+        let trimmedSeconds: TimeInterval
+        let target: CleanupTarget
+        let screen: ScreenContext?
+    }
+    private var cancelled = BriefKeep<Cancelled>()
+    var canRecover: Bool { session.state == .idle && session.recordingForRetry == nil && cancelled.holds() }
     var onStateChange: (() -> Void)?
     var onMissingKey: (() -> Void)?
     var onDelivery: ((HistoryEntry) -> Void)?
@@ -64,8 +75,62 @@ final class DictationController {
         send(.retry)
     }
 
+    /// Sends the dictation that was just cancelled through the usual steps, to the clipboard.
+    func recover() {
+        guard session.state == .idle, session.recordingForRetry == nil else { return }
+        guard let kept = cancelled.take() else {
+            onStateChange?()
+            return
+        }
+        let file = directory.appending(path: "\(UUID().uuidString).m4a")
+        do { try kept.audio.write(to: file) } catch {
+            cancelled.keep(kept)
+            forgetCancelledLater()
+            hud.show(.error("Could not recover the dictation. \(error.localizedDescription)"))
+            return
+        }
+        currentFile = file
+        target = kept.target
+        screenContext = kept.screen
+        timing = DictationTiming()
+        send(.recover(RecordedAudio(file: file, duration: kept.duration, trimmedSeconds: kept.trimmedSeconds)))
+    }
+
+    /// Moves what was recorded into memory, before `reset` deletes the file.
+    private func keepCancelled() {
+        if let recorder {
+            let app = NSWorkspace.shared.frontmostApplication
+            target = CleanupTarget(name: app?.localizedName ?? "the active app", style: FormattingStyle(bundleID: app?.bundleIdentifier))
+            heard = try? recorder.stop()
+            if let heard { timing?.measure(heard) }
+            self.recorder = nil
+        }
+        // One that is too short to transcribe doesn't replace a longer one.
+        guard let heard, heard.duration >= DictationSession.shortest else { return }
+        do {
+            cancelled.keep(Cancelled(audio: try Data(contentsOf: heard.file), duration: heard.duration,
+                                     trimmedSeconds: heard.trimmedSeconds, target: target, screen: screenContext))
+            forgetCancelledLater()
+        } catch { log.error("Cancelled dictation was not kept: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    private func forgetCancelledLater() {
+        onStateChange?()
+        let window = cancelled.window
+        Task { [weak self] in
+            try? await Task.sleep(for: window)
+            // A later cancel has its own window, and its own task.
+            guard let self, cancelled.expire() else { return }
+            onStateChange?()
+        }
+    }
+
+    /// Makes room for the pill of a screen recording.
+    func clearMessage() { hud.clearMessage() }
+
     func quit() {
         cancel()
+        cancelled.clear()
         removeCurrentFile()
     }
 
@@ -80,7 +145,7 @@ final class DictationController {
 
     private func send(_ event: DictationSession.Event) {
         let previous = session.state
-        if case .failure(let message) = event {
+        if case .failure(let message, _) = event {
             timing?.delivery = "failed"
             control.failed(message)
         }
@@ -140,6 +205,7 @@ final class DictationController {
                 }
             }
         case .transcribe(let audio):
+            heard = audio
             hud.show(.working("Transcribing"))
             let token = generation
             let outcome = pipeline == nil ? ProbeOutcome.answered : probe.outcome
@@ -167,7 +233,7 @@ final class DictationController {
                         currentFile = nil
                         currentOriginal = nil
                     }
-                    removeCurrentFile()
+                    // Kept until reset, for a cancel during cleanup.
                     send(.transcribed(corrected, cleanupEnabled: model.settings.cleanup.enabled))
                 } catch {
                     guard generation == token else { return }
@@ -207,6 +273,11 @@ final class DictationController {
         case .deliver(let text):
             let token = generation
             task = Task { await deliver(text, token: token) }
+        case .copy(let text):
+            capture?.delivered = text
+            guard Paster.copy(text) else { return send(.failure("Could not write to the clipboard.")) }
+            delivered(text, posted: false)
+        case .keepCancelled: keepCancelled()
         case .reset:
             control.failed("The recording was cancelled or ended before it was saved.")
             generation = UUID()
@@ -216,6 +287,7 @@ final class DictationController {
             screenTask?.cancel()
             screenTask = nil
             screenContext = nil
+            heard = nil
             pipeline = nil
             keyRejected = false
             rawTranscript = ""
@@ -229,7 +301,7 @@ final class DictationController {
             if currentFile != session.recordingForRetry?.file { removeCurrentFile() }
             hud.hide()
         case .toast(let message): hud.show(.toast(message))
-        case .error(let message): hud.show(.error(message))
+        case let .error(message, page): hud.show(.error(message, page))
         case .pulse: hud.pulse()
         }
     }
@@ -243,6 +315,10 @@ final class DictationController {
             return
         }
         log.info("Delivery \(target.focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
+        delivered(text, posted: posted)
+    }
+
+    private func delivered(_ text: String, posted: Bool) {
         timing?.delivery = posted ? "paste_posted" : "clipboard"
         let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: self.target.name,
                                  durationSeconds: durationSeconds)
@@ -271,7 +347,8 @@ final class DictationController {
             }
             guard token == generation else { return }
             guard allowed else {
-                send(.failure("Microphone access is off. Open Microphone Settings from the steno menu."))
+                let problem = Problem("Microphone access is off.", missing: .microphone)
+                send(.failure(problem.text, problem.page))
                 return
             }
             send(.ready)
@@ -331,6 +408,6 @@ final class DictationController {
                 keyRejected = true
                 hud.show(.error("Transcription key rejected. Recording continues."))
             }
-        } catch { send(.failure(error.localizedDescription)) }
+        } catch { send(.failure(error.localizedDescription, error is SystemAudioCapture.Unavailable ? .systemAudio : nil)) }
     }
 }
