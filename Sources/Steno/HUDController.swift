@@ -130,7 +130,7 @@ final class HUDController {
     func show(_ state: HUDState) {
         dismissal?.cancel()
         dismissal = nil
-        guard let screen = NSScreen.main else { return }
+        guard let screen = NSScreen.forPill else { return }
         let panel = layoutPanel(state, in: screen.visibleFrame)
         if !panel.isVisible { panel.orderFrontRegardless() }
         switch state {
@@ -194,6 +194,9 @@ final class HUDController {
             panel.animator().alphaValue = 1
         }
     }
+
+    /// True while a message is up that goes away by itself.
+    var showsMessage: Bool { dismissal != nil }
 
     /// Hides a message that would go away by itself.
     func clearMessage() { if dismissal != nil { hide() } }

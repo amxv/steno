@@ -42,6 +42,8 @@ public struct MoveHome: Sendable {
         self.environment = environment.merging(["HOME": home.path, "STENO_APPLICATIONS_DIR": applications, "STENO_BUNDLE_ID": bundleID]) { $1 }
     }
 
+    public var oldFolders: [URL] { old.map { $0.deletingLastPathComponent() } }
+
     /// Also true when `~/Applications` is a link to `/Applications`, where there is nothing to move.
     public var isHome: Bool { Self.resolved(bundle) == Self.resolved(app) }
 

@@ -7,7 +7,10 @@ import SwiftUI
 let stenoVersion = "0.6.1"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let startupCheck: Bool
+    enum Start { case normal, check, afterUpdate }
+    private let start: Start
+    /// Taken over from the version before an update. Otherwise `runApp` holds it.
+    private var lock: SingleInstanceLock?
     /// Why steno still runs from the place it should have moved from.
     private let moveProblem: String?
     private let model: AppModel
@@ -36,10 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let usage: UsageRecorder
     private let credits: ConsoleCreditsMonitor
     private var creditsMenu: ConsoleCreditsMenu?
+    private lazy var updateRestart = UpdateRestart(own: ownBundle, isIdle: { [weak self] in self?.isIdle == true }, onFailure: { [weak self] in
+        self?.dictation.warn("steno was updated but could not restart. Quit it and open it again.")
+    })
+    private var menuIsOpen = false
     private lazy var addWordWindow = AddWordWindow(app: model)
 
-    init(startupCheck: Bool, model: AppModel, moveProblem: String?) throws {
-        self.startupCheck = startupCheck
+    init(start: Start, model: AppModel, moveProblem: String? = nil) throws {
+        self.start = start
         self.moveProblem = moveProblem
         self.model = model
         generalControls = GeneralSettingsControls(app: model)
@@ -76,8 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         source.setEventHandler { NSApp.terminate(nil) }
         source.resume()
         terminationSignal = source
+        if start == .afterUpdate { takeOver() }
         refreshPermissions()
-        if startupCheck {
+        if start == .check {
             print("steno \(stenoVersion) startup OK")
             NSApp.terminate(nil)
             return
@@ -89,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recordingServer = try RecordingServer { [weak self] command, reply in
                 guard let self else { return reply(.failure("steno is quitting.")) }
                 if let key = command.key { return reply(press(key)) }
+                if command.action == .takeOver { return reply(handOver()) }
                 guard screen.state == .idle || command.action != .start else {
                     return reply(.failure("steno is recording the screen."))
                 }
@@ -156,9 +165,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         credits.onChange = { [weak self] in self?.refreshCreditsMenu() }
         credits.start()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshPermissions() }
+            MainActor.assumeIsolated {
+                self?.refreshPermissions()
+                self?.updateRestart.check()
+            }
         }
-        if !Places.current.isTestCopy, !permissions.status.accessibility || permissions.status.microphone != .authorized || permissions.tapUnavailable {
+        removeReplaced()
+        // After an update nobody asked for a window.
+        if start != .afterUpdate, !Places.current.isTestCopy, !permissions.status.accessibility || permissions.status.microphone != .authorized || permissions.tapUnavailable {
             openPermissions()
         }
     }
@@ -180,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if permissions.status.accessibility {
             if eventTap == nil {
                 let monitor = EventTapMonitor(settings: model.settings) { [weak self] intent in
-                    guard let self, !startupCheck else { return }
+                    guard let self, start != .check else { return }
                     switch intent {
                     case .toggle: toggleDictation()
                     case .screen: toggleScreen()
@@ -200,6 +214,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         permissions.tapUnavailable = permissions.status.accessibility && eventTap?.isEnabled != true
         if settingsWindow?.isVisible == true { generalControls.refreshLogin() }
+    }
+
+    /// Whether a restart would go unnoticed.
+    private var isIdle: Bool {
+        dictation.isIdle && screen.isIdle && !menuIsOpen
+            && !NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
+    }
+
+    /// The new version, with everything loaded. It listens for the shortcut as soon as the open steno has
+    /// stopped, so a tap in between is not lost, and acts on it once that one is gone.
+    private func takeOver() {
+        let answer = UpdateRestart.ask(), began = ContinuousClock.now
+        if answer == .inUse { exit(0) }
+        if answer == .yes {
+            refreshPermissions()
+            let listened = began.duration(to: .now).secondsValue
+            lock = try? SingleInstanceLock(waiting: 1)
+            Logger(subsystem: "com.amxv.steno", category: "update").info("Took over. Heard the shortcut after \(listened, privacy: .public) s, alone after \(began.duration(to: .now).secondsValue, privacy: .public) s")
+        }
+        guard lock == nil else { return }
+        // Every key press on the Mac waits for a listener whose main thread is busy.
+        eventTap?.stop()
+        eventTap = nil
+        do { lock = try SingleInstanceLock(waiting: answer == .yes ? 60 : 1) } catch { fail("Another steno is open.") }
+    }
+
+    private func handOver() -> RecordingReply {
+        guard updateRestart.mayTakeOver() else { return .failure("steno is in use.") }
+        // Nothing may begin between the answer and the end.
+        eventTap?.stop()
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+        return RecordingReply(state: "ok")
+    }
+
+    /// The version before an update, which has just quit, and any an installer could not remove.
+    private func removeReplaced() {
+        let folders = [Bundle.main.bundleURL.deletingLastPathComponent()] + (MoveHome()?.oldFolders ?? [])
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { RunningFiles.removeUnused(in: folders) }
     }
 
     private func openPermissions() {
@@ -332,8 +384,11 @@ extension AppDelegate: NSMenuDelegate {
     /// Fetches the balance in the background each time the menu opens; the open
     /// menu's row updates when the reply arrives.
     func menuWillOpen(_ menu: NSMenu) {
+        menuIsOpen = true
         credits.refresh(.menuOpened)
     }
+
+    func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
 }
 
 extension AppDelegate: NSWindowDelegate {

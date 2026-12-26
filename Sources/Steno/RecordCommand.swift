@@ -7,7 +7,7 @@ extension AgentCommands {
     static func record(_ options: Options) throws {
         try options.expect(positional: 2, flags: ["--seconds", "--json"])
         let verb = options.positional.first ?? "start"
-        guard let action = RecordingCommand.Action(rawValue: verb) else { throw Failure.usage }
+        guard let action = RecordingCommand.Action(rawValue: verb), action != .takeOver else { throw Failure.usage }
         let seconds = try options.value("--seconds").map { value -> Int in
             guard let n = Int(value) else { throw Failure.usage }
             return n

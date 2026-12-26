@@ -27,6 +27,9 @@ final class ScreenRecorder {
     var state: ScreenSession.State { session.state }
     var microphone: ScreenSession.Microphone { session.microphone }
     var isFilming: Bool { session.isFilming }
+    /// Nothing is recorded, transcribed or shown. The words of a clip can come after its path was pasted.
+    var isIdle: Bool { state == .idle && !isFinishing && !hud.showsMessage && !notice.showsMessage }
+    private var isFinishing = false
     private(set) var last: Clip?
     var onStateChange: (() -> Void)?
 
@@ -104,6 +107,7 @@ final class ScreenRecorder {
     }
 
     private func record() async {
+        guard RunningFiles.path() != nil else { return hud.show(.error(.filesDeleted)) }
         guard let helper = Self.helper else { return hud.show(.error("This build of steno has no screen recorder.")) }
         guard CGPreflightScreenCaptureAccess() else {
             if !Places.current.isTestCopy || Self.testsMicrophone { _ = CGRequestScreenCaptureAccess() }
@@ -148,8 +152,9 @@ final class ScreenRecorder {
     private func run(_ helper: URL, into clip: Clip, microphone: Bool) async throws -> String? {
         let process = Process(), output = Pipe(), errors = Pipe()
         process.executableURL = helper
-        process.arguments = ["record", clip.folder.path, "--events", "--stop-with-parent", "--system-audio",
-                             "--follow", "--control", "--exclude", String(getpid()), "--seconds", String(Self.longest)] + (microphone ? ["--microphone"] : [])
+        // The display with the pointer, wherever it goes. A test copy films the Mac's own.
+        let display = Places.current.isTestCopy ? NSScreen.builtIn.map { ["--display", String($0.displayID)] } : nil
+        process.arguments = ["record", clip.folder.path, "--events", "--stop-with-parent", "--system-audio", "--control", "--exclude", String(getpid()), "--seconds", String(Self.longest)] + (display ?? ["--follow"]) + (microphone ? ["--microphone"] : [])
         let control = RecorderControl()
         process.standardInput = control.input
         process.standardOutput = output
@@ -238,7 +243,9 @@ final class ScreenRecorder {
         log.info("Screen clip saved, \(timeline.seconds, privacy: .public) s")
         hud.show(.working(track == nil ? "Saving" : "Transcribing"))
         let download = session.ending == .download ? Task { await self.download(clip) } : nil
+        isFinishing = true
         completion = Task {
+            defer { isFinishing = false }
             let work = Task { await complete(clip, track: track, timeline: timeline, notes: notes) }
             await withTaskCancellationHandler { await deliver(clip, timeline: timeline, saved: notes, when: work, download: download) } onCancel: { work.cancel() }
         }

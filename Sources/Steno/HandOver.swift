@@ -4,7 +4,7 @@ import StenoCore
 
 /// Asks for the move to `~/Applications` when the app opens, see `MoveHome`.
 enum HandOver {
-    private static let log = Logger(subsystem: "com.amxv.steno", category: "move")
+    private nonisolated static let log = Logger(subsystem: "com.amxv.steno", category: "move")
 
     /// For a copy opened at an old place, before it starts to work: moves it and opens it at its new place.
     /// Returns true when that one took over. Otherwise steno runs from here, with the problem to show.
@@ -47,11 +47,11 @@ enum HandOver {
     }
 
     /// `-n`, because LaunchServices would bring this process to the front instead.
-    private static func open(_ app: URL) -> Bool {
+    nonisolated static func open(_ app: URL, arguments: [String] = []) -> Bool {
         for attempt in 1...3 {
             let process = Process()
             process.executableURL = URL(filePath: "/usr/bin/env")
-            process.arguments = ["open", "-n", "-g", app.path]
+            process.arguments = ["open", "-n", "-g", app.path] + (arguments.isEmpty ? [] : ["--args"] + arguments)
             if (try? process.run()) != nil {
                 process.waitUntilExit()
                 if process.terminationStatus == 0 { return true }

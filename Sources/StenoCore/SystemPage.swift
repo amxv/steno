@@ -50,4 +50,7 @@ public struct Problem: Equatable, Sendable {
         let instruction = next.map { "\(page.instruction.dropLast()), then \($0)." } ?? page.instruction
         self.init("\(text)\n\(instruction)", page: page)
     }
+
+    /// Without its files macOS can't tell that it is steno, and the recording would be silent. See `RunningFiles`.
+    public static let filesDeleted = Problem("steno can't record, because its files were deleted while it was open. Quit steno and open it again.")
 }

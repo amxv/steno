@@ -12,6 +12,7 @@ test-app:
 test-copies: test-app
     python3 -I Tests/Copies/two_copies.py
     python3 -I Tests/Copies/move_home.py
+    python3 -I Tests/Copies/update_open.py
 
 release: build
     ./scripts/package-release.sh

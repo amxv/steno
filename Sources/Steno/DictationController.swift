@@ -44,6 +44,8 @@ final class DictationController {
     }
     private var cancelled = BriefKeep<Cancelled>()
     var canRecover: Bool { session.state == .idle && session.recordingForRetry == nil && cancelled.holds() }
+    /// Nothing is recorded, worked on, kept for Retry or Recover, or shown.
+    var isIdle: Bool { session.state == .idle && session.recordingForRetry == nil && !cancelled.holds() && !hud.showsMessage }
     var onStateChange: (() -> Void)?
     var onMissingKey: (() -> Void)?
     var onDelivery: ((HistoryEntry) -> Void)?
@@ -121,6 +123,8 @@ final class DictationController {
             onStateChange?()
         }
     }
+
+    func warn(_ message: String) { hud.show(.error(message)) }
 
     /// Makes room for the pill of a screen recording.
     func clearMessage() { hud.clearMessage() }
@@ -323,6 +327,7 @@ final class DictationController {
     }
 
     private func prepare(token: UUID) async {
+        guard RunningFiles.path() != nil else { return send(.failure(Problem.filesDeleted.text)) }
         do {
             if !session.audioOnly {
                 let id = model.settings.transcription.providerID

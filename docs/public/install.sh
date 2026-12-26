@@ -142,11 +142,9 @@ settle() {
     # Links from ~/.local/bin can lead through /Applications.
     leave "${old_places[1]}"
     leave "${old_places[0]}"
-    # What an update or a move that was cut short left behind.
-    local left
-    for left in "$directory"/.steno-release.* "$(dirname "${old_places[0]}")"/.steno-release.* "$(dirname "${old_places[1]}")"/.steno-release.*; do
-        if [[ -O "$left" && ! "$left" -ef "$stage" ]]; then /bin/rm -rf "$left" || true; fi
-    done
+    # Bundles that were kept for a steno that has quit since, and what an update that was cut short left behind.
+    "$app/Contents/MacOS/steno" --remove-unused "$stage" \
+        "$directory" "$(dirname "${old_places[0]}")" "$(dirname "${old_places[1]}")" || true
 }
 
 configure_agent() {

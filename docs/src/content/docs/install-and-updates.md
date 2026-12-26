@@ -11,7 +11,9 @@ category: Reference
 
 ## Updates
 
-A LaunchAgent for your account checks GitHub at noon each day, or when your Mac wakes if it was asleep, and installs a newer signed release. An update takes effect the next time steno opens, so a recording in progress finishes first.
+A LaunchAgent for your account checks GitHub at noon each day, or when your Mac wakes if it was asleep, and installs a newer signed release. If steno is open, it keeps working and restarts into the new version by itself, a few seconds after nothing is going on. It waits for a dictation, an audio message or a screen recording to finish, for its menu and windows to close, and while a cancelled dictation can still be recovered or a failed one retried. The restart doesn't take focus, and a dictation you start at that very moment goes ahead.
+
+Versions up to 0.6.1 don't restart by themselves. When they update to a later version, they keep working as they are until you reopen steno.
 
 ```sh
 /bin/bash ~/Applications/steno.app/Contents/Resources/install.sh --check            # is there an update?

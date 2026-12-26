@@ -1,5 +1,6 @@
 """Run after 'just release' on macOS. Uses a temporary home, a folder that stands in for /Applications and a
 local release fixture. The updates start from the published 0.6.0 and its own updater, fetched once with gh."""
+import atexit
 import hashlib
 import itertools
 import json
@@ -165,20 +166,27 @@ esac""")
     def job(self):
         return plistlib.loads(self.plist.read_bytes())
 
-    def start_fake(self, app):
-        """A process whose executable path is app's, as ps reports it."""
-        process = subprocess.Popen(["/bin/bash", "-c", f'exec -a {q(app / "Contents/MacOS/steno")} sleep 60'])
+    def start(self, app):
+        """The real binary, waiting. This command reads nothing of the user's, and no test lets it finish."""
+        process = subprocess.Popen([app / "Contents/MacOS/steno", "--probe-focus", "--delay", "36000"])
         self.processes.append(process)
-        time.sleep(0.2)
+        atexit.register(process.kill)
+        time.sleep(0.5)
+        assert recognized(process)
         return process
+
+    def kept(self):
+        """Replaced bundles that something still runs from."""
+        return [p for folder in (self.app.parent, self.applications) if folder.exists() for p in folder.glob(".steno-replaced-*")]
 
     def leftovers(self):
         places = [self.app, self.old, self.legacy]
         return [p for place in places if place.parent.exists() for p in place.parent.iterdir()
-                if p not in (self.app, self.command)]
+                if p not in (self.app, self.command, *self.kept())]
 
-    def check_moved(self, version, link=None):
+    def check_moved(self, version, link=None, kept=0):
         """Everything points at ~/Applications. Only the link stays while something runs from the old place."""
+        assert len(self.kept()) == kept, self.kept()
         assert self.app.is_dir() and not self.app.is_symlink() and read_version(self.app) == version
         assert self.leftovers() == ([link] if link else []), self.leftovers()
         if link:
@@ -195,6 +203,12 @@ esac""")
 
 def q(path):
     return shlex.quote(str(path))
+
+
+def recognized(process):
+    """Whether macOS can tell which app this is. Once its files are deleted it can't, and gives it silence instead
+    of the microphone, which no test without the user's microphone would notice."""
+    return subprocess.run(["codesign", "--verify", f"+{process.pid}"], capture_output=True).returncode == 0
 
 
 def foreign(app):
@@ -277,26 +291,29 @@ def test_published_update(scratch, old, new, archive):
         box = Sandbox(folder, archive, NEXT)
         try:
             box.install_old(old)
-            running = box.start_fake(box.old) if is_open else None
+            running = box.start(box.old) if is_open else None
             assert (box.old / HELPER).read_bytes() != INSTALLER.read_bytes()
             box.run_job()
             assert read_version(box.old) == NEXT and not box.app.exists() and box.downloaded.read_text() == "asset\n"
-            assert not [p for p in box.applications.iterdir() if p != box.old]
+            assert box.leftovers() == [box.old]
+            kept = 1 if is_open else 0
+            assert len(box.kept()) == kept and (not is_open or recognized(running))
 
             bundle = box.old.stat().st_ino
             assert "Moved steno" in box.run_job()
             # The same folder on disk, which bookmarks such as the Dock's follow.
             assert box.app.stat().st_ino == bundle
             # The loaded job still uses the old path.
-            box.check_moved(NEXT, link=box.old)
+            box.check_moved(NEXT, link=box.old, kept=kept)
             assert box.agent_state.read_text().strip() == str(box.old / HELPER)
             box.run_job()
-            box.check_moved(NEXT, link=box.old)
+            box.check_moved(NEXT, link=box.old, kept=kept)
 
             box.log_in()
             box.run_job()
             if is_open:
-                box.check_moved(NEXT, link=box.old)
+                box.check_moved(NEXT, link=box.old, kept=1)
+                assert recognized(running)
                 running.kill()
                 running.wait()
                 box.run_job()
@@ -305,9 +322,17 @@ def test_published_update(scratch, old, new, archive):
 
             # The next release arrives as before.
             set_version(box.app, "0.98.0")
+            running = box.start(box.app) if is_open else None
             box.run_job()
-            box.check_moved(NEXT)
+            box.check_moved(NEXT, kept=kept)
             assert box.downloaded.read_text() == "asset\n" * 2
+            if is_open:
+                box.run_job()
+                assert recognized(running) and len(box.kept()) == 1
+                running.kill()
+                running.wait()
+                box.run_job()
+                box.check_moved(NEXT)
         finally:
             box.close()
     print("Verified the published 0.6.0 updating with its own updater and moving, with steno closed and open.")
@@ -327,10 +352,11 @@ def test_open_after_update(scratch, new):
     for path in (box.plist, box.agent_state, box.command):
         path.unlink()
     box.app.rename(box.old)
-    running = box.start_fake(box.old)
+    running = box.start(box.old)
     try:
         box.run("--move", script=box.old / HELPER)
         assert box.old.is_symlink() and read_version(box.app) == NEXT
+        assert recognized(running) and not box.kept()
         running.kill()
         running.wait()
         box.run("--move", script=box.helper)
@@ -345,7 +371,7 @@ def test_website_install(scratch, old, archive):
     box = Sandbox(scratch, archive, NEXT)
     try:
         box.install_old(old)
-        running = box.start_fake(box.old)
+        running = box.start(box.old)
         before = snapshot(box.applications)
         box.env["OFFLINE"] = "1"
         box.run(expect_success=False)
@@ -356,10 +382,22 @@ def test_website_install(scratch, old, archive):
         box.env["STENO_UPDATE_INTERVAL"] = "43200"
         box.run()
         assert box.agent_state.read_text().strip() == str(box.helper)
-        box.check_moved(NEXT, link=box.old)
+        box.check_moved(NEXT, link=box.old, kept=1)
+        assert recognized(running)
         running.kill()
         running.wait()
         box.run()
+        box.check_moved(NEXT)
+
+        # An update that was cut short can leave the bundle of an open steno in its stage.
+        stage = box.app.parent / ".steno-release.cut"
+        copy(old, stage / "steno.app")
+        running = box.start(stage / "steno.app")
+        box.run_job()
+        assert recognized(running)
+        running.kill()
+        running.wait()
+        box.run_job()
         box.check_moved(NEXT)
     finally:
         box.close()
@@ -455,10 +493,15 @@ def test_other_volume(scratch, new):
 
 
 def test_interrupted(scratch, old, new, archive):
-    """Kill the script before every single command it runs. steno and its job always work, and the next run finishes."""
+    """Kill the script before every single command it runs. steno and its job always work, an open one stays
+    recognized, and the next run finishes."""
+    older = scratch / "older/steno.app"
+    copy(new, older)
+    set_version(older, "0.98.0")
     stop = scratch / "stop.sh"
     stop.write_text('unset BASH_ENV\nset -T\nsteps=0\ntrap \'if (( ++steps == STOP )); then kill -9 $$; fi\' DEBUG\n')
-    cases = {"the update": (new, ["--update"], None), "opening steno": (new, ["--move"], None), "the website installer": (old, [], INSTALLER)}
+    cases = {"the update": (new, ["--update"], None), "opening steno": (new, ["--move"], None), "the website installer": (old, [], INSTALLER),
+             "updating an open steno": (older, ["--update"], None)}
     counts = []
     for name, (bundle, arguments, script) in cases.items():
         folder = scratch / name
@@ -470,11 +513,18 @@ def test_interrupted(scratch, old, new, archive):
                 shutil.rmtree(path)
                 path.mkdir(parents=True)
             box.agent_state.unlink(missing_ok=True)
-            box.install_old(bundle)
+            is_open = bundle is older
+            place = box.app if is_open else box.old
+            box.install_old(bundle, place)
+            running = box.start(place) if is_open else None
             env = dict(box.env, BASH_ENV=str(stop), STOP=str(step))
-            done = subprocess.run(["/bin/bash", script or box.old / HELPER, *arguments], env=env, capture_output=True, text=True)
+            done = subprocess.run(["/bin/bash", script or place / HELPER, *arguments], env=env, capture_output=True, text=True)
             assert done.returncode in (0, -9), (name, step, done)
             where = (name, step, done.stdout, done.stderr)
+            if is_open:
+                assert recognized(running), where
+                running.kill()
+                running.wait()
             # Whatever was cut short, the app, the command and the job lead to a working steno.
             place = box.app if (box.app / "Contents").exists() else box.old
             version = subprocess.run([place / "Contents/MacOS/steno", "--version"], capture_output=True, text=True)
@@ -519,7 +569,7 @@ echo attempt >> {q(attempts)}
 nohup /bin/bash -c 'exec -a "$1/Contents/MacOS/steno" sleep 60' _ "$3" >/dev/null 2>&1 &
 echo $! > {q(box.opened)}""")
     box.install_old(old)
-    running = box.start_fake(box.old)
+    running = box.start(box.old)
     script = repo / "scripts/install.sh"
     try:
         # A failed build leaves everything as it was.
@@ -537,7 +587,7 @@ echo $! > {q(box.opened)}""")
         assert attempts.read_text().count("attempt") == 2 and int(listed.read_text()) >= 4
         assert box.agent_state.read_text().strip() == str(box.helper)
         # The new steno takes the link away when it opens.
-        box.check_moved(VERSION, link=box.old)
+        box.check_moved(VERSION, link=box.old, kept=1)
         box.run("--move", script=box.helper)
         box.check_moved(VERSION)
 

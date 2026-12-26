@@ -26,18 +26,23 @@ func signatureKind() -> String {
     fail("No signature found")
 }
 
+let ownBundle = OwnBundle()
 let args = Array(CommandLine.arguments.dropFirst())
 if args == ["--version"] {
     print(stenoVersion)
     exit(0)
 }
 
-// Both bundles are on the install volume. Swap them atomically so even an
-// interrupted upgrade leaves a complete bundle at the installed path.
+// Installers put a release in place with this.
 if args.count == 3, args[0] == "--exchange-update" {
-    guard renamex_np(args[1], args[2], UInt32(RENAME_SWAP)) == 0 else {
-        fail("Could not exchange the staged and installed bundles: \(String(cString: strerror(errno)))")
-    }
+    do { try RunningFiles.exchange(URL(filePath: args[1]), with: URL(filePath: args[2])) }
+    catch { fail("Could not exchange the staged and installed bundles: \(error.localizedDescription)") }
+    exit(0)
+}
+
+// Installers clean up with this: their own stage, then the folders to look in.
+if args.count >= 3, args[0] == "--remove-unused" {
+    RunningFiles.removeUnused(in: args.dropFirst(2).map { URL(filePath: $0) }, stage: URL(filePath: args[1]))
     exit(0)
 }
 
@@ -73,17 +78,23 @@ func runApp(startupCheck: Bool) throws {
     let move = startupCheck ? (done: false, problem: nil) : try HandOver.run(releasing: &lock)
     if move.done { return }
     if !Places.current.isTestCopy { RecordingFolder.removeSharedFolder() }
-    let model = try AppModel()
+    let delegate = try AppDelegate(start: startupCheck ? .check : .normal, model: AppModel(), moveProblem: move.problem)
+    withExtendedLifetime(lock) { run(delegate) }
+}
+
+func run(_ delegate: AppDelegate) {
     let app = NSApplication.shared
-    let delegate = try AppDelegate(startupCheck: startupCheck, model: model, moveProblem: move.problem)
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
-    withExtendedLifetime((lock, delegate)) { app.run() }
+    withExtendedLifetime(delegate) { app.run() }
 }
 
 do {
     if args.isEmpty || args == ["--startup-check"] {
         try runApp(startupCheck: !args.isEmpty)
+    } else if args == ["--take-over"] {
+        // The delegate takes the lock over once everything is loaded.
+        run(try AppDelegate(start: .afterUpdate, model: AppModel()))
     } else if args == ["--check"] {
         let model = try AppModel()
         print("version: \(stenoVersion)\nsignature: \(signatureKind())")

@@ -23,6 +23,10 @@ It reports the signature, Accessibility, Microphone and Screen Recording, the fn
 
 **An update fails with "Operation not permitted".** Allow your terminal in System Settings → Privacy & Security → App Management, reopen it and run the installer again.
 
+**A message says steno's files were deleted while it was open.** macOS looks at an app's files before it gives it the microphone or the screen, and gives it silence when they are gone. Quit steno and open it again. If it is gone, run the installer.
+
+**A message says steno was updated but could not restart.** It still works, in the version from before the update. Quit it and open it again.
+
 **The shortcut or paste stopped working after an update or a development build.** macOS ties permissions to the app's signature. Open **Settings → Permissions**, click **Relaunch steno**, or remove steno from the Accessibility list and allow it again.
 
 ## The shortcut

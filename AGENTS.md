@@ -115,9 +115,9 @@ A build is the user's steno only with the bundle identifier `com.amxv.steno`. Ev
 - hears the bundled test recording. It never mutes the sound, and never opens the microphone. Only to try a screen recording with your voice, start it with `open -n -g --env STENO_TEST_MICROPHONE=1 --env STENO_PROVIDER_KEY=<key> .build/test/steno.app`, and ask the user first: that opens the real one, and macOS asks them for both permissions. Started from a shell, macOS would look at the permissions of the terminal or agent app instead. Afterwards run `tccutil reset All com.amxv.steno.test`.
 - copies to a clipboard of its own and never pastes. Read what it heard in its `history.json`.
 - never opens the Keychain, launches at login, asks for a permission or comes to the front, and shows **test** in the menu bar.
-- shows its indicator above the user's.
+- shows its indicator, and films the screen, on the Mac's built-in display, so the user can go on working on an external one. Without a built-in display, or with the lid closed, it uses the active one and sits above the user's indicator. The **test** icon is in the menu bar of every display, because macOS puts it there.
 
-`just test-copies` works two of them at once and checks that they leave each other and the user's steno alone. It also opens one at a stand-in for the old place and checks that it moves. Run it after you change anything two copies could share, and send every new file or shared resource through `Places`.
+`just test-copies` works two of them at once and checks that they leave each other and the user's steno alone. It also opens one at a stand-in for the old place and checks that it moves, and updates one while it is open and working. Run it after you change anything two copies could share, and send every new file or shared resource through `Places`.
 
 The shortcut, pasting, the microphone, system audio, muting and macOS permissions can only be tried in the installed app. Ask the user first. `.build/steno.app` from `just build` has the user's identifier: use it for commands, never launch it as an app. Don't stop a copy with `pkill steno`, which also ends the user's.
 
@@ -134,6 +134,15 @@ steno lived in `/Applications` up to 0.6.0 and in `~/.local/bin` before 0.3. `do
 - A bundle from 0.6.0 or earlier is replaced and never moved, because its own updater only works at the old place. For the same reason the installer refuses such a release, so publish a release before its installer reaches the website.
 
 To run the move on anything but the user's install, set both `HOME` and `STENO_APPLICATIONS_DIR` to temporary folders, as the tests do. `HOME` alone is not enough: the script would take the real `/Applications/steno.app`. A test copy never moves unless both are set.
+
+## Updating an open steno
+
+macOS looks up the file a process runs from before it lets it use the microphone, the screen or Accessibility. When the file is deleted the lookup fails, and a recording is silent without an error. That broke dictation after every update up to 0.6.1. Moving the file is fine.
+
+- An installer puts a release in place with that release's own `steno --exchange-update`. It keeps a bundle something still runs from beside the new one, as `.steno-replaced-*.app`. So the fix also covers updates run by the scripts of older releases. steno and every update remove such bundles once nothing uses them.
+- `Sources/Steno/UpdateRestart.swift` brings an open steno to the new version once it is idle. The new version loads everything, asks over the control socket to take over, listens for the shortcut and waits for the instance lock. Only a yes makes the old one quit, so there is always a steno that works. Add anything that must not be interrupted to `AppDelegate.isIdle`.
+- Never delete or replace the files of a running steno in another way, and never judge this by a test copy's recording: it hears a file. Ask macOS instead, as the tests do: `codesign --verify +<pid>` fails for a process whose files are gone.
+- steno doesn't treat digital silence as an error, because it can have other causes, such as a muted microphone. Before it records, it checks for its own files instead.
 
 ## Change the screen recorder
 
