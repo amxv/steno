@@ -7,7 +7,7 @@ category: Reference
 
 ## Build and install
 
-You need Xcode 26 with Swift 6.2 and `just` (`brew install just`).
+You need Xcode 27.3 (Swift 6.4.4) and `just` (`brew install just`).
 
 ```sh
 just setup-signing     # once: a local signing identity in a dedicated keychain

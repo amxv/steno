@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.3](https://github.com/amxv/steno/releases/tag/v0.6.3) - 2026-12-26
+
+### Changed
+
+- steno is now built with a newer compiler (Swift 6.4.4). Nothing looks or works differently.
+
+### Fixed
+
+- A rare crash that was possible while macOS drew the stop button of a screen recording.
+
 ## [0.6.2](https://github.com/amxv/steno/releases/tag/v0.6.2) - 2026-12-26
 
 ### Fixed

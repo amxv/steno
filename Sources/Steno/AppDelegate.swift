@@ -4,7 +4,7 @@ import OSLog
 import StenoCore
 import SwiftUI
 
-let stenoVersion = "0.6.2"
+let stenoVersion = "0.6.3"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     enum Start { case normal, check, afterUpdate }

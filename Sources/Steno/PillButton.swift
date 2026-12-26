@@ -12,8 +12,9 @@ struct PillButton: NSViewRepresentable {
     let action: () -> Void
 
     /// Drawn on whole pixels. The symbol for it looks squashed on a display that isn't Retina.
+    /// AppKit may draw it on any thread, where a closure of the main actor would crash.
     static let stop: NSImage = {
-        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { @Sendable rect in
             NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
             return true
         }
