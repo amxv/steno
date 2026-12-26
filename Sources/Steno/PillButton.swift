@@ -32,9 +32,54 @@ struct PillButton: NSViewRepresentable {
     }
 }
 
-final class PillButtonView: NSButton {
+/// Shows whether the microphone records, and switches it. Without access it is only a faint sign, and a
+/// click leads to the page that gives access.
+struct MicrophoneButton: NSViewRepresentable {
+    let microphone: ScreenSession.Microphone
+    let action: () -> Void
+
+    private static func icon(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+    }
+    private static let on = icon("mic"), off = icon("mic.slash")
+
+    func makeNSView(context: Context) -> PillButtonView { PillButtonView(icon: Self.on, label: "") }
+    func updateNSView(_ view: PillButtonView, context: Context) {
+        view.onPress = action
+        switch microphone {
+        case .on: view.show(Self.on, "Turn microphone off", .plain)
+        case .off: view.show(Self.off, "Turn microphone on", .alert)
+        case .noAccess: view.show(Self.off, "Doesn't have mic access", .faint)
+        }
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PillButtonView, context: Context) -> CGSize? {
+        CGSize(width: PillButton.side, height: PillButton.side)
+    }
+}
+
+final class PillButtonView: HoverButton {
+    /// `alert` must not be overlooked, `faint` looks disabled.
+    enum Look { case plain, alert, faint }
+
     var onPress: () -> Void = {}
-    private var hovered = false { didSet { contentTintColor = hovered ? .labelColor : .secondaryLabelColor; needsDisplay = true } }
+    private var look = Look.plain { didSet { tint() } }
+    override func hoverChanged() { tint() }
+
+    private func tint() {
+        contentTintColor = switch look {
+        case .plain: hovered ? .labelColor : .secondaryLabelColor
+        case .alert: .white
+        case .faint: hovered ? .secondaryLabelColor : .tertiaryLabelColor
+        }
+        needsDisplay = true
+    }
+
+    func show(_ icon: NSImage?, _ label: String, _ look: Look) {
+        guard tip != label else { return }
+        image = icon
+        tip = label
+        self.look = look
+    }
 
     init(icon: NSImage?, label: String) {
         super.init(frame: .zero)
@@ -43,23 +88,22 @@ final class PillButtonView: NSButton {
         isBordered = false
         setButtonType(.momentaryChange)
         contentTintColor = .secondaryLabelColor
-        toolTip = label
+        tip = label
         setAccessibilityLabel(label)
         target = self
         action = #selector(press)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     required init?(coder: NSCoder) { nil }
 
     // The symbol's own insets would make the round highlight an oval.
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseEntered(with event: NSEvent) { hovered = true }
-    override func mouseExited(with event: NSEvent) { hovered = false }
 
     override func draw(_ dirtyRect: NSRect) {
-        if hovered || isHighlighted {
+        if look == .alert {
+            NSColor.systemOrange.withAlphaComponent(isHighlighted ? 0.7 : 1).setFill()
+            NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
+        } else if hovered || isHighlighted {
             NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.2 : 0.1).setFill()
             NSBezierPath(ovalIn: bounds).fill()
         }
@@ -78,7 +122,7 @@ struct OpenPageButton: NSViewRepresentable {
     func updateNSView(_ view: OpenPageButtonView, context: Context) { view.show(page, action: action) }
 }
 
-final class OpenPageButtonView: NSButton {
+final class OpenPageButtonView: HoverButton {
     private var onPress: () -> Void = {}
     private var pressed = false
 
@@ -86,13 +130,11 @@ final class OpenPageButtonView: NSButton {
         onPress = action
         title = "Open Settings"
         bezelStyle = .push
-        toolTip = "Open \(page.title) in System Settings"
-        setAccessibilityLabel(toolTip)
+        tip = "Open \(page.title) in System Settings"
         target = self
         self.action = #selector(press)
     }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     /// Once, also for a double click. The message then goes on without its button.
     @objc private func press() {
         guard !pressed else { return }

@@ -16,7 +16,7 @@ swift test             # the unit suite
 just install           # build, replace /Applications/steno.app, add the steno command, relaunch
 ```
 
-`just install` quits the running steno, so a dictation in progress is lost. `just install-no-launch` installs without opening it. To test a change without installing, run the built binary directly: `.build/steno.app/Contents/MacOS/steno`.
+`just install` quits the running steno, so a dictation in progress is lost. `just install-no-launch` installs without opening it. To try a change without touching the steno you use, run `just test-app` and start `.build/test/steno.app/Contents/MacOS/steno`. Any build whose bundle identifier isn't `com.amxv.steno` is a test copy: it keeps its files beside the app, listens to a test recording instead of the microphone, and has no shortcut. `steno help press` shows how to work it, and [`AGENTS.md`](https://github.com/amxv/steno/blob/main/AGENTS.md) what it leaves alone. `just test-copies` runs two at once and checks that they don't disturb each other or your steno.
 
 ## The screen recorder
 

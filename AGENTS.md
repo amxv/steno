@@ -95,20 +95,46 @@ All committed cases must pass. Report the private results before and after. Add 
 
 Run `swift test` and `just build`, then `just install`. It builds the checkout, replaces `/Applications/steno.app`, quits steno, waits for the old process to exit and opens the new build. Confirm with `steno --version`. A dictation in progress is lost, so check the user isn't dictating. If an older install is still in `~/.local/bin`, `just install` removes it and points the update job at `/Applications`.
 
+## Run a test copy
+
+The user dictates while you work, so never launch, replace or quit their steno to try something. Run a test copy beside it:
+
+```sh
+just test-app                                             # builds .build/test/steno.app
+steno_test=.build/test/steno.app/Contents/MacOS/steno
+STENO_PROVIDER_KEY=<key> $steno_test                      # run it with gg_process or in the background
+$steno_test press dictation                               # start, and again to stop
+$steno_test press state                                   # what it is doing
+$steno_test press quit
+```
+
+A build is the user's steno only with the bundle identifier `com.amxv.steno`. Every other build is a test copy, so there is nothing to remember to set. `Sources/StenoCore/Places.swift` holds the rule. A test copy:
+
+- keeps settings, dictionary, history, captures, recordings, clips and downloads in `steno-test-data` beside the app. Delete that folder to start fresh. `settings.json` in its `support` folder can point a provider at `http://127.0.0.1`.
+- has no shortcut and no Esc. `steno press` stands in for them (`steno help press`), and `steno record` works too when you run it with the copy's binary.
+- hears the bundled test recording. It never mutes the sound, and never opens the microphone. Only to try a screen recording with your voice, start it with `open -n -g --env STENO_TEST_MICROPHONE=1 --env STENO_PROVIDER_KEY=<key> .build/test/steno.app`, and ask the user first: that opens the real one, and macOS asks them for both permissions. Started from a shell, macOS would look at the permissions of the terminal or agent app instead. Afterwards run `tccutil reset All com.amxv.steno.test`.
+- copies to a clipboard of its own and never pastes. Read what it heard in its `history.json`.
+- never opens the Keychain, launches at login, asks for a permission or comes to the front, and shows **test** in the menu bar.
+- shows its indicator above the user's.
+
+`just test-copies` works two of them at once and checks that they leave each other and the user's steno alone. Run it after you change anything two copies could share, and send every new file or shared resource through `Places`.
+
+The shortcut, pasting, the microphone, system audio, muting and macOS permissions can only be tried in the installed app. Ask the user first. `.build/steno.app` from `just build` has the user's identifier: use it for commands, never launch it as an app. Don't stop a copy with `pkill steno`, which also ends the user's.
+
 ## Update the running app
 
 After landing changes on main, run `just install` from the main checkout so the user runs them. It is the only step: it builds, installs to `/Applications/steno.app` and relaunches steno. It fails with a message if `/Applications` isn't writable or the new build doesn't start.
 
 ## Change the screen recorder
 
-`scripts/kine.sh` pins one release of [kinescope](https://github.com/amxv/kinescope) by version and SHA-256. Capture, flicker detection and `timeline.json` belong there; the shortcut, speech, click names and clipboard belong here. `Sources/Steno/ScreenRecorder.swift` starts kine and reads its events, and `Sources/StenoCore/Clip.swift` reads the clip.
+`scripts/kine.sh` pins one release of [kinescope](https://github.com/amxv/kinescope) by version and SHA-256. Capture, flicker detection and `timeline.json` belong there; the shortcut, speech, click names and clipboard belong here. `Sources/Steno/ScreenRecorder.swift` starts kine and reads its events, `Sources/StenoCore/RecorderControl.swift` switches its microphone during a recording, and `Sources/StenoCore/Clip.swift` reads the clip.
 
 Try an unreleased kine with `STENO_KINE=/path/to/kine just install`. To take a new release, change both values in `scripts/kine.sh`, run `swift test`, and record once with the installed app.
 
 ## Rules
 
 - Never commit the user's transcripts, audio or dictionary. Captures stay on this Mac.
-- When testing commands, set `STENO_DATA_DIR` to a temporary folder so `captures` and `dictionary` read and write there instead of the user's data.
+- When testing commands with a build that has the user's identifier, set `STENO_DATA_DIR` to a temporary folder so `captures` and `dictionary` read and write there instead of the user's data. It isolates only commands, not the app. For the app, run a test copy.
 - Run `bun run check` in `docs/` after changing the docs site.
 
 ## Changelog

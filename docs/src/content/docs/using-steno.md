@@ -45,7 +45,8 @@ Look closer with `steno clips show 2026-12-23-143900`, see `steno help clips`.
 So click into your agent's chat before you stop. The text is on your clipboard too. The agent can then look at single moments with [`steno clips`](/docs/command-line#screen-recordings).
 
 - **The recording follows you.** Move the pointer to another display, and the video goes on with that one.
-- **The indicator shows the time**, with buttons to stop, to save to Downloads and to discard. It isn't in the video, and neither is the pointer. Clicking a button leaves the focus where it is.
+- **The indicator shows the time**, with buttons for the microphone, to stop, to save to Downloads and to discard. It isn't in the video, and neither is the pointer. Clicking a button leaves the focus where it is.
+- **Switch your microphone off and on** with the microphone on the indicator, as often as you like. It turns orange while it is off. What you say then is neither in the video nor in the text, and is never uploaded. The picture and system audio go on. Every recording starts with the microphone on.
 - **To get just the video**, click the down arrow. steno stops, and saves the MP4 in your Downloads folder as `Screen recording 2026-12-23 at 14.39.00.mp4`. The text goes to your clipboard and isn't pasted. The first time, macOS may ask whether steno can use the Downloads folder.
 - **You can't dictate meanwhile.** fn stops the recording, and the clip already has your words. Sound isn't muted, so you can hear the app you show. Headphones keep it out of your microphone.
 - **Esc belongs to the app you show.** To throw a recording away, click ✕ on the indicator or choose **Discard Screen Recording** in the menu. Nothing is saved or copied.
@@ -54,11 +55,13 @@ So click into your agent's chat before you stop. The text is on your clipboard t
 
 This needs **Screen Recording** in Settings → Permissions. The picture and system audio stay on your Mac. Your microphone goes to your transcription provider, as with a dictation. Your words are cleaned up like a dictation, if cleanup is on. steno waits up to five seconds for them. After that it pastes the clip without them, and puts the full text on your clipboard when they are there, unless you have copied something else. `steno clips text` prints them at any time.
 
+Without microphone access steno still records the picture and system audio, but none of your words. It tells you as the recording starts, and the indicator shows a faint crossed-out microphone. Click it to open the right page of System Settings. Without Accessibility steno copies the clip instead of pasting it, and can't name what you clicked.
+
 ## Where the text goes
 
 steno pastes into whatever text field is focused when the text is ready, so you can click into another field while you speak. Formatting follows the app that is in front when you stop: Markdown with backticks in chat apps such as Slack or goldengoose, plain text in terminals, plain text elsewhere.
 
-By default the full text stays on your clipboard. If nothing editable is focused, steno shows **Copied to clipboard** and you can paste the text with Command-V.
+By default the full text stays on your clipboard. If nothing editable is focused, steno shows **Copied to clipboard** and you can paste the text with Command-V. If steno can't paste because Accessibility is off, the message says so.
 ## Change the shortcut
 
 In **Settings → General**, click **Record…** beside a shortcut and press the new shortcut: fn, fn with modifiers such as fn-Control, a right-hand modifier (Command, Option, Control or Shift), a key with modifiers, or F13 to F20. Some external keyboards handle fn themselves; a right-hand modifier works well there and also keeps working in password fields. **Launch at login** is in the same pane.

@@ -13,7 +13,7 @@ enum AgentCommands {
         if let path = ProcessInfo.processInfo.environment["STENO_DATA_DIR"], !path.isEmpty {
             return URL(filePath: path, directoryHint: .isDirectory)
         }
-        return URL.applicationSupportDirectory.appending(path: "steno", directoryHint: .isDirectory)
+        return Places.current.support
     }
 
     static var archive: DeveloperCapture {
@@ -24,7 +24,7 @@ enum AgentCommands {
 
     /// Runs `args` when it names an agent command. Returns false for any other command.
     static func run(_ args: [String]) async throws -> Bool {
-        guard let group = args.first, ["captures", "cleanup", "clips", "credits", "dictionary", "instructions", "models", "record", "screen-context"].contains(group)
+        guard let group = args.first, ["captures", "cleanup", "clips", "credits", "dictionary", "instructions", "models", "press", "record", "screen-context"].contains(group)
         else { return false }
         if args.contains("--help") || args.contains("-h") {
             print(AgentHelp.text(for: group) ?? AgentHelp.overview)
@@ -127,6 +127,8 @@ enum AgentCommands {
             try await screenContext(options)
         case ("credits", _):
             try await credits(options)
+        case ("press", _):
+            try press(options)
         case ("record", _):
             try record(options)
         default: throw Failure.usage

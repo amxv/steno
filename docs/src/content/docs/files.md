@@ -22,7 +22,7 @@ category: Reference
 
 The app watches this folder and reloads settings and the dictionary when another process, such as `steno instructions` or `steno dictionary`, saves them.
 
-Audio messages, from the audio shortcut or `steno record`, are saved in `~/Music/steno`. Only the ten newest are kept; saving another deletes the oldest. Dictation recordings live in a temporary `steno-recordings` folder only until delivery or cancellation. A cancelled one stays in memory only, for 30 seconds, for **Recover Cancelled Dictation**. A failed one is kept for **Retry** until the next recording or quit.
+Audio messages, from the audio shortcut or `steno record`, are saved in `~/Music/steno`. Only the ten newest are kept; saving another deletes the oldest. Dictation recordings live in the temporary `steno-dictations` folder only until delivery or cancellation. Each running steno has a locked folder of its own in it, and deletes only what a crash left behind. A cancelled one stays in memory only, for 30 seconds, for **Recover Cancelled Dictation**. A failed one is kept for **Retry** until the next recording or quit.
 
 ## Keychain
 

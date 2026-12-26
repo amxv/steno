@@ -1,7 +1,7 @@
 import AVFAudio
 
 public enum AudioExport {
-    public static let folder = URL.musicDirectory.appending(path: "steno", directoryHint: .isDirectory)
+    public static let folder = Places.current.music
     /// Saving keeps only this many recordings in the folder, the newest.
     public static let kept = 10
 

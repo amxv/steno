@@ -126,7 +126,7 @@ func liveCleanupCorpus() async throws {
         Issue.record("Set STENO_LIVE_CLEANUP_KEY for the configured cleanup provider.")
         return
     }
-    var saved = try SettingsStore().load()
+    var saved = try SettingsStore(file: .applicationSupportDirectory.appending(path: "steno/settings.json")).load()
     var selected = try saved.provider(id: saved.cleanup.providerID)
     // Compare another model without changing saved settings: a `steno models` ID
     // brings its provider and request settings, anything else is a model ID on the

@@ -2,6 +2,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 output=${1:-"$root/.build/steno.app"}
+# Any identifier but the installed app's makes a test copy, see Sources/StenoCore/Places.swift.
+identifier=${2:-com.amxv.steno}
 [[ "$(basename "$output")" == "steno.app" ]] || { echo "Expected an output path ending in steno.app" >&2; exit 2; }
 mkdir -p "$(dirname "$output")"
 parent=$(cd "$(dirname "$output")" && pwd -P)
@@ -40,6 +42,10 @@ version=$("$bin/steno" --version)
 for key in CFBundleShortVersionString CFBundleVersion; do
     /usr/libexec/PlistBuddy -c "Set :$key $version" "$app/Contents/Info.plist"
 done
+if [[ "$identifier" != com.amxv.steno ]]; then
+    plutil -replace CFBundleIdentifier -string "$identifier" "$app/Contents/Info.plist"
+    plutil -replace CFBundleName -string "steno test" "$app/Contents/Info.plist"
+fi
 "$root/scripts/sign.sh" "$app"
 if [[ -e "$parent/steno.app" ]]; then /bin/rm -R "$parent/steno.app"; fi
 mv "$app" "$parent/steno.app"

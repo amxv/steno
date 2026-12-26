@@ -43,6 +43,7 @@ if args.count == 3, args[0] == "--exchange-update" {
 
 // Installers run this to add the `steno` command for terminals and agents.
 if args == ["--install-command"] {
+    guard !Places.current.isTestCopy else { fail("The steno command runs the installed app, not a test copy.") }
     guard let executable = Bundle.main.executablePath else { fail("Cannot find steno's own binary") }
     let directory = CommandLineLink.defaultDirectory()
     let home = ProcessInfo.processInfo.environment["HOME"] ?? URL.homeDirectory.path
@@ -62,12 +63,14 @@ if args == ["--install-command"] {
 }
 
 func runApp(startupCheck: Bool) throws {
+    try Places.current.prepare()
     let lock: SingleInstanceLock
     do { lock = try SingleInstanceLock() }
     catch SingleInstanceLock.Failure.alreadyRunning {
         if startupCheck { fail("Another steno instance holds the lock") }
         return
     }
+    if !Places.current.isTestCopy { RecordingFolder.removeSharedFolder() }
     let model = try AppModel()
     let app = NSApplication.shared
     let delegate = try AppDelegate(startupCheck: startupCheck, model: model)
@@ -94,7 +97,8 @@ do {
         @unknown default: print("Launch at login: unknown")
         }
         print("AppleFnUsageType: \(status.fnUsage.map(String.init) ?? "system default")")
-        let probe = EventTapMonitor(settings: model.settings)
+        // It must not take a shortcut from the running app.
+        let probe = EventTapMonitor(settings: model.settings, diagnostics: true, quiet: true)
         probe.start()
         print("Event tap created and enabled: \(probe.isEnabled ? "yes" : "no")")
         probe.stop()

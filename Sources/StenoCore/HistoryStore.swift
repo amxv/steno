@@ -38,7 +38,7 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
 public struct HistoryStore: Sendable {
     public let file: URL
 
-    public init(file: URL = URL.applicationSupportDirectory.appending(path: "steno/history.json")) {
+    public init(file: URL = Places.current.support.appending(path: "history.json")) {
         self.file = file
     }
 

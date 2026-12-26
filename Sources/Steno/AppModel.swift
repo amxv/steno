@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     private var replacer: DictionaryReplacer
     /// Set by the app, not the command line, so only dictations count toward usage.
     var usage: UsageRecorder?
+    /// Shared, so that a dictation and a screen recording don't both explain the same permission.
+    var reminders = PermissionReminders()
     private var providerChange: Task<Void, any Error>?
     private var providerRevision = 0
 

@@ -6,7 +6,8 @@ import StenoCore
 final class DictationController {
     private let model: AppModel
     private let hud = HUDController()
-    private let directory = URL.temporaryDirectory.appending(path: "steno-recordings", directoryHint: .isDirectory)
+    private let folder: RecordingFolder
+    private var directory: URL { folder.url }
     private let log = Logger(subsystem: "com.amxv.steno", category: "dictation")
     private(set) var session = DictationSession()
     /// The recording a `steno record` command started, if any.
@@ -49,11 +50,7 @@ final class DictationController {
 
     init(model: AppModel) throws {
         self.model = model
-        let fm = FileManager.default
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        for stale in try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
-            try fm.removeItem(at: stale)
-        }
+        folder = try RecordingFolder()
     }
 
     func toggle(audioOnly: Bool = false) {
@@ -195,8 +192,7 @@ final class DictationController {
                         send(.saved(copied: nil))
                         return
                     }
-                    NSPasteboard.general.clearContents()
-                    let copied = NSPasteboard.general.setString(file.path, forType: .string)
+                    let copied = Paster.copy(file.path)
                     timing?.delivery = copied ? "audio_path" : "audio_saved"
                     send(.saved(copied: copied))
                 } catch {
@@ -315,14 +311,14 @@ final class DictationController {
             return
         }
         log.info("Delivery \(target.focus.description, privacy: .public) pastePosted=\(posted, privacy: .public)")
-        delivered(text, posted: posted)
+        delivered(text, posted: posted, blocked: model.reminders.remind(of: .accessibility, granted: target.focus.accessible))
     }
 
-    private func delivered(_ text: String, posted: Bool) {
+    private func delivered(_ text: String, posted: Bool, blocked: Reminder? = nil) {
         timing?.delivery = posted ? "paste_posted" : "clipboard"
         let entry = HistoryEntry(text: text, rawText: rawTranscript, appName: self.target.name,
                                  durationSeconds: durationSeconds)
-        send(.delivered(pastePosted: posted))
+        send(.delivered(pastePosted: posted, blocked: blocked))
         onDelivery?(entry)
     }
 
@@ -341,6 +337,7 @@ final class DictationController {
             }
             let allowed: Bool
             switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case _ where Places.current.isTestCopy: allowed = true
             case .authorized: allowed = true
             case .notDetermined: allowed = await AVCaptureDevice.requestAccess(for: .audio)
             default: allowed = false
@@ -363,7 +360,7 @@ final class DictationController {
         screenTask?.cancel()
         screenContext = nil
         let cleanup = model.settings.cleanup
-        guard cleanup.enabled, cleanup.screenContext else { return }
+        guard cleanup.enabled, cleanup.screenContext, !Places.current.isTestCopy else { return }
         let token = generation
         screenTask = Task {
             let context = await ScreenContextCapture.capture()

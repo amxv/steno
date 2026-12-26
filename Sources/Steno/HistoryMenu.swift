@@ -57,8 +57,7 @@ final class HistoryMenu: NSObject {
 
     @objc private func copyEntry(_ sender: NSMenuItem) {
         guard let text = sender.representedObject as? String else { return }
-        NSPasteboard.general.clearContents()
-        let copied = NSPasteboard.general.setString(text, forType: .string)
+        let copied = Paster.copy(text)
         hud.show(copied ? .toast("Copied to clipboard") : .error("Could not write to the clipboard."))
     }
 

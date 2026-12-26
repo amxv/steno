@@ -21,7 +21,7 @@ public struct DictionaryEntry: Codable, Identifiable, Sendable, Equatable {
 
 public struct DictionaryStore: Sendable {
     public let file: URL
-    public init(file: URL = URL.applicationSupportDirectory.appending(path: "steno/dictionary.json")) {
+    public init(file: URL = Places.current.support.appending(path: "dictionary.json")) {
         self.file = file
     }
 

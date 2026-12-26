@@ -24,6 +24,7 @@ steno clips assert CLIP --no-flicker               # exit status 0 if true, 3 if
 
 - Don't try to open `video.mp4` unless you can watch video.
 - When the user moves to another display, the video goes on with that one. `show` says when.
+- The user can switch the microphone off for parts of a recording. `show` says for how long, and `microphone_off` in `timeline.json` says when. Silence there is on purpose, so don't ask what they said.
 - The pointer is not in the picture. Clicks are listed by name instead. `somewhere in` an app means it gave no name for what was clicked, so look at a frame.
 - What flickers in one place at even intervals is usually an animation, such as a caret or a spinner.
 - `started_at` in `timeline.json` is Unix time. Add a moment's seconds to find it in logs.

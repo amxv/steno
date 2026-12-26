@@ -4,7 +4,7 @@ import StenoCore
 
 enum HUDState {
     case recording(meter: SpeechMeter, elapsed: Double, palette: RecordingPalette, keyRejected: Bool = false, audioOnly: Bool = false, systemAudio: Bool = false)
-    case screen(elapsed: Double, end: (ScreenSession.Ending) -> Void)
+    case screen(elapsed: Double, microphone: ScreenSession.Microphone, switchMicrophone: () -> Void, end: (ScreenSession.Ending) -> Void)
     case working(String)
     case toast(String)
     /// With a page, the message has a button that opens it.
@@ -55,11 +55,14 @@ struct HUDContent: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(keyRejected ? "Recording, transcription key rejected" : audioOnly ? "Recording audio" : "Recording")
             .accessibilityValue(Text("\(Int(elapsed)) seconds\(systemAudio ? ", microphone and system audio" : "")"))
-        case let .screen(elapsed, end):
+        case let .screen(elapsed, microphone, switchMicrophone, end):
             HStack(spacing: 10) {
                 Circle().fill(.red).frame(width: 9, height: 9)
                 Text("Screen  \(Clip.clock(elapsed))").monospacedDigit()
                 HStack(spacing: 2) {
+                    MicrophoneButton(microphone: microphone) {
+                        if microphone == .noAccess { open(.microphone) } else { switchMicrophone() }
+                    }
                     PillButton(icon: PillButton.stop, label: "Stop recording", action: { end(.clip) })
                     PillButton(icon: PillButton.download, label: "Stop and save to Downloads", action: { end(.download) })
                     // Set apart, because it can't be undone.
@@ -111,6 +114,13 @@ private final class HUDPanel: NSPanel {
 }
 
 final class HUDController {
+    /// Leaves room for another pill below.
+    private let lift: CGFloat
+    init(above pill: Bool = false) {
+        // A test copy stays clear of the pill of the user's steno, which has buttons.
+        lift = (pill ? 44 : 0) + (Places.current.isTestCopy ? 160 : 0)
+    }
+
     private var panel: NSPanel?
     private var host: NSHostingController<HUDContent>?
     private var dismissal: Task<Void, Never>?
@@ -153,7 +163,7 @@ final class HUDController {
         if letGo != nil { width = max(width, panel.frame.width) }
         let fit = host.sizeThatFits(in: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
         let size = NSSize(width: width, height: max(36, ceil(fit.height)))
-        panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 18, width: width, height: size.height),
+        panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.minY + 18 + lift, width: width, height: size.height),
                        display: true)
         host.view.frame = NSRect(origin: .zero, size: size)
         return panel
@@ -189,6 +199,7 @@ final class HUDController {
     func clearMessage() { if dismissal != nil { hide() } }
 
     func hide() {
+        HoverTip.shared.hide()
         dismissal?.cancel()
         dismissal = nil
         panel?.orderOut(nil)
@@ -212,7 +223,6 @@ final class HUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
-        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.contentView = NSView()
         self.panel = panel
         return panel

@@ -20,8 +20,11 @@ public enum SpeechSplitter {
             let power = samples[start..<start + size].reduce(0.0) { $0 + Double($1) * Double($1) } / Double(size)
             return 10 * log10(max(power, 1e-10))
         }
-        // The room's own noise is what the quietest tenth of the recording sounds like.
-        let floor = levels.sorted()[levels.count / 10]
+        // The room's own noise is what the quietest tenth of the recording sounds like. Digital silence is
+        // no room but a microphone that is off, and would make any noise pass for speech.
+        let room = levels.filter { $0 > -90 }.sorted()
+        guard !room.isEmpty else { return [] }
+        let floor = room[room.count / 10]
         let threshold = min(max(floor + 10, -50), -32)
         var found: [Range<Int>] = []
         for (index, level) in levels.enumerated() where level > threshold {

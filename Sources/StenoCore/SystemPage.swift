@@ -45,5 +45,9 @@ public struct Problem: Equatable, Sendable {
         self.text = text
         self.page = page
     }
-    public init(_ text: String, missing page: SystemPage) { self.init("\(text)\n\(page.instruction)", page: page) }
+    /// `next` is what to do once the permission is on.
+    public init(_ text: String, missing page: SystemPage, then next: String? = nil) {
+        let instruction = next.map { "\(page.instruction.dropLast()), then \($0)." } ?? page.instruction
+        self.init("\(text)\n\(instruction)", page: page)
+    }
 }

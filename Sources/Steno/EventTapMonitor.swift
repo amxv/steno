@@ -9,6 +9,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     private var capture: HotkeyCapture?
     private var captureResult: (@MainActor @Sendable (HotkeyCapture.Result) -> Void)?
     private let diagnostics: Bool
+    private let quiet: Bool
     private let intent: @MainActor @Sendable (HotkeyIntent) -> Void
     private let active = Atomic(false)
     private let enabled = Atomic(false)
@@ -22,10 +23,12 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     private var recognizer: RecordingShortcuts
     @MainActor private var running = false
 
-    init(settings: AppSettings, diagnostics: Bool = false,
+    /// With `diagnostics` it prints what it hears, or with `quiet` nothing, and never holds a key back.
+    init(settings: AppSettings, diagnostics: Bool = false, quiet: Bool = false,
          intent: @escaping @MainActor @Sendable (HotkeyIntent) -> Void = { _ in }) {
         shortcuts = RecordingShortcuts(settings: settings)
         self.diagnostics = diagnostics
+        self.quiet = quiet
         self.intent = intent
         recognizer = shortcuts
     }
@@ -64,7 +67,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
     }
 
     @MainActor func start() {
-        guard !running, AXIsProcessTrusted() else { return }
+        guard !running, !Places.current.isTestCopy, AXIsProcessTrusted() else { return }
         running = true
         let thread = Thread { self.run() }
         thread.name = "steno hotkey"
@@ -162,6 +165,7 @@ nonisolated final class EventTapMonitor: @unchecked Sendable {
         }
         let decision = recognizer.handle(key, active: active.load(ordering: .acquiring))
         if diagnostics {
+            guard !quiet else { return false }
             let safe = key.diagnostic
             let emitted = decision.intent
             output.async {

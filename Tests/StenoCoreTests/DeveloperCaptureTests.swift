@@ -9,7 +9,7 @@ import StenoCore
     #expect(!DeveloperCapture.isEnabled(defaults))
     defaults.set(true, forKey: DeveloperCapture.defaultsKey)
     #expect(DeveloperCapture.isEnabled(defaults))
-    #expect(DeveloperCapture.defaultDirectory.path(percentEncoded: false).hasSuffix("Application Support/steno/developer-recordings/"))
+    #expect(DeveloperCapture.defaultDirectory == Places.current.support.appending(path: "developer-recordings", directoryHint: .isDirectory))
 }
 
 @Test func developerCaptureMovesAudioAndWritesTheRecord() throws {

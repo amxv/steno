@@ -1,3 +1,5 @@
+import StenoCore
+
 /// The command line's help: `steno help` for the overview, `steno help <topic>` or
 /// `steno <command> --help` for one command, `steno help triage` for the fix loop.
 /// Written for an agent meeting steno for the first time.
@@ -31,6 +33,9 @@ nonisolated enum AgentHelp {
       credits                 Claude API balance: show, connect, disconnect
       --check                 permissions, signature, hotkey and saved keys
       --version               the installed version
+
+    Work on steno itself
+      press                   work a test copy of steno, which has no shortcuts of its own
 
     Add --json for machine-readable output where a command offers it. Data lives in
     ~/Library/Application Support/steno; set STENO_DATA_DIR to read and write another folder.
@@ -170,8 +175,8 @@ nonisolated enum AgentHelp {
 
         In the folder: video.mp4 (its audio tracks are system audio and the microphone, in the order
         of `audio` in timeline.json), stills/, timeline.json and notes.json with speech and clicks.
-        `started_at` in timeline.json is Unix time, to line the clip up with logs. The pointer is not
-        in the picture. Most agents can't open video, so look at stills and frames.
+        `started_at` in timeline.json is Unix time, to line the clip up with logs. `microphone_off` has
+        the times when the user had switched the microphone off. The pointer is not in the picture. Most agents can't open video, so look at stills and frames.
 
         Examples:
           steno clips text
@@ -208,6 +213,22 @@ nonisolated enum AgentHelp {
           steno record --seconds 30
           steno record start --json
           steno record stop --json   # {"audioPath": "...", "durationSeconds": 41.2, "state": "saved", ...}
+        """,
+        "press": """
+        steno press <key> [--json]
+
+        Works a running test copy, and prints its state after the key. Build one with `just test-app`
+        in steno's repository, and use the binary in it for this command, not `steno`. The installed
+        app refuses.
+
+        Keys: \(RecordingCommand.Key.allCases.map(\.rawValue).joined(separator: ", "))
+
+          dictation, audio, screen   what the shortcuts do
+          cancel                     Esc
+          microphone                 switches the microphone of a screen recording
+          download, discard          the other buttons of a screen recording
+          recover, retry             the items in the menu
+          state                      nothing, only prints the state
         """,
         "models": """
         steno models [--json]

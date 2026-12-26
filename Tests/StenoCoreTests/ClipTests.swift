@@ -32,6 +32,17 @@ private func recording(_ length: Double, speech: [ClosedRange<Double>], noise: F
     #expect(SpeechSplitter.phrases(recording(5, speech: [], noise: 0.02), rate: rate).isEmpty)
 }
 
+@Test func aMicrophoneThatWasOffAddsNoPhrases() {
+    #expect(SpeechSplitter.phrases([Float](repeating: 0, count: Int(20 * rate)), rate: rate).isEmpty)
+    // The silence of a microphone that is off is deeper than any room. A fan must not sound like speech beside it.
+    var fan = recording(20, speech: [], noise: 0.02)
+    for i in Int(5 * rate)..<Int(12 * rate) { fan[i] = 0 }
+    #expect(SpeechSplitter.phrases(fan, rate: rate).isEmpty)
+    var speech = recording(20, speech: [2.0...4.0, 14.0...16.0], noise: 0.005)
+    for i in Int(5 * rate)..<Int(12 * rate) { speech[i] = 0 }
+    #expect(SpeechSplitter.phrases(speech, rate: rate).count == 2)
+}
+
 @Test func longSpeechIsCutWithoutLosingAnything() {
     let found = SpeechSplitter.phrases(recording(70, speech: [1...69]), rate: rate)
     #expect(found.count >= 4)

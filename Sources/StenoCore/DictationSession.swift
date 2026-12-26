@@ -25,7 +25,8 @@ public struct DictationSession {
         case toggle, toggleAudio, saved(copied: Bool?), ready, cancel, retry, recover(RecordedAudio), limitReached, deviceChanged
         case recordingFinished(RecordedAudio)
         case transcribed(String, cleanupEnabled: Bool), cleaned(String, skipped: Bool)
-        case delivered(pastePosted: Bool), failure(String, SystemPage? = nil)
+        /// `blocked` when steno wasn't allowed to paste, not when there was nothing to paste into.
+        case delivered(pastePosted: Bool, blocked: Reminder? = nil), failure(String, SystemPage? = nil)
     }
     public enum Effect: Equatable {
         /// `keepCancelled` comes before the `reset` that would delete the recording.
@@ -109,8 +110,16 @@ public struct DictationSession {
             cleanupSkipped = skipped
             state = .delivering
             return [onlyCopies ? .copy(text) : .deliver(text)]
-        case (.delivering, .delivered(let pastePosted)):
+        case (.delivering, .delivered(let pastePosted, let blocked)):
             state = .idle
+            let skipped = cleanupSkipped ? " Cleanup skipped." : ""
+            switch blocked {
+            case .full?:
+                let problem = Problem("Copied to clipboard and in Recent. steno isn't allowed to paste it.\(skipped)", missing: .accessibility)
+                return [.reset, .error(problem.text, problem.page)]
+            case .brief?: return [.reset, .toast("Copied to clipboard, Accessibility is off\(skipped.isEmpty ? "" : ".\(skipped)")")]
+            case nil: break
+            }
             if cleanupSkipped {
                 return [.reset, .toast(pastePosted ? "Cleanup skipped" : "Copied to clipboard. Cleanup skipped.")]
             }

@@ -65,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if screen.state != .idle { dictation.clearMessage() }
             refreshDictationMenu()
         }
-        dictation.onMissingKey = { [weak self] in self?.openSettings() }
+        // A test copy never comes to the front by itself.
+        if !Places.current.isTestCopy { dictation.onMissingKey = { [weak self] in self?.openSettings() } }
         // Give an installer-requested quit the same cleanup path as the Quit menu item.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -82,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             recordingServer = try RecordingServer { [weak self] command, reply in
                 guard let self else { return reply(.failure("steno is quitting.")) }
+                if let key = command.key { return reply(press(key)) }
                 guard screen.state == .idle || command.action != .start else {
                     return reply(.failure("steno is recording the screen."))
                 }
@@ -103,6 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "steno")
         item.button?.toolTip = "steno dictation"
+        if Places.current.isTestCopy {
+            item.length = NSStatusItem.variableLength
+            item.button?.title = "test"
+            item.button?.imagePosition = .imageLeading
+        }
         let menu = NSMenu()
         menu.delegate = self
         toggleItem = menu.addItem(withTitle: "Start Dictation", action: #selector(toggleDictation), keyEquivalent: "")
@@ -146,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }
         }
-        if !permissions.status.accessibility || permissions.status.microphone != .authorized || permissions.tapUnavailable {
+        if !Places.current.isTestCopy, !permissions.status.accessibility || permissions.status.microphone != .authorized || permissions.tapUnavailable {
             openPermissions()
         }
     }
@@ -210,6 +217,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard screen.state != .idle || dictation.session.state == .idle else { return NSSound.beep() }
         dictation.clearMessage()
         screen.toggle()
+    }
+
+    /// Stands in for the shortcuts, Esc and the pill's buttons in a test copy, which has none of its own.
+    private func press(_ key: RecordingCommand.Key) -> RecordingReply {
+        guard Places.current.isTestCopy else { return .failure("Only a test copy takes key presses.") }
+        switch key {
+        case .dictation: toggleDictation()
+        case .audio: toggleAudio()
+        case .screen: toggleScreen()
+        case .microphone: screen.switchMicrophone()
+        case .download: screen.end(.download)
+        case .discard: screen.end(.discard)
+        case .cancel: dictation.cancel()
+        case .recover: dictation.recover()
+        case .retry: dictation.retry()
+        case .state: break
+        case .quit: DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+        return RecordingReply(state: "dictation \(dictation.session.state), screen \(screen.state), microphone \(screen.microphone)")
     }
 
     @objc private func discardScreen() { screen.end(.discard) }

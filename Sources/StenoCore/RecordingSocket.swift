@@ -4,7 +4,7 @@ import Foundation
 /// How `steno record` reaches the running app: one JSON command line in, one JSON reply
 /// line out, over a Unix socket in the user's private temporary folder.
 public enum RecordingSocket {
-    public static var defaultPath: URL { URL.temporaryDirectory.appending(path: "steno-control.sock") }
+    public static var defaultPath: URL { Places.current.socket }
 
     public enum Failure: LocalizedError, Equatable {
         case notRunning, noReply, pathTooLong, system(Int32)

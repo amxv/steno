@@ -9,7 +9,7 @@ enum ClipTranscriber {
     static func transcribe(_ video: URL, track: Int, pipeline: TranscriptionPipeline, probe: RecordingProbe) async throws -> [Clip.Notes.Phrase] {
         let samples = try await ClipAudio.samples(of: video, track: track)
         let ranges = SpeechSplitter.phrases(samples, rate: ClipAudio.rate)
-        let folder = URL.temporaryDirectory.appending(path: "steno-clip-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = Places.current.temporary.appending(path: "steno-clip-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let outcome = probe.outcome

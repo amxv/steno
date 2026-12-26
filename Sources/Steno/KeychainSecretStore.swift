@@ -13,6 +13,7 @@ enum KeyError: LocalizedError {
 }
 
 actor KeychainSecretStore: SecretStore {
+    static let providerService = "com.amxv.steno.provider-key"
     private let service: String
     private let caches: Bool
     private let keychain = "login.keychain-db"
@@ -20,12 +21,19 @@ actor KeychainSecretStore: SecretStore {
 
     /// `caches: false` reads the Keychain every time, so a value another steno
     /// process saved or removed is seen at once.
-    init(service: String = "com.amxv.steno.provider-key", caches: Bool = true) {
+    init(service: String = KeychainSecretStore.providerService, caches: Bool = true) {
         self.service = service
         self.caches = caches
     }
 
+    /// A test copy never opens the Keychain. It has the keys it was given while it runs.
+    private var testKey: String? {
+        guard service == Self.providerService else { return nil }
+        return ProcessInfo.processInfo.environment["STENO_PROVIDER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     func key(for providerID: String) throws -> String? {
+        if Places.current.isTestCopy { return cache[providerID] ?? testKey }
         if caches, let value = cache[providerID] { return value }
         let value = try read(providerID)
         if caches { cache[providerID] = value }
@@ -41,6 +49,10 @@ actor KeychainSecretStore: SecretStore {
     }
 
     func setKey(_ key: String?, for providerID: String) throws {
+        if Places.current.isTestCopy {
+            cache[providerID] = key
+            return
+        }
         // The write command travels over stdin to security's interactive parser.
         guard !providerID.isEmpty, providerID.utf8.allSatisfy({
             (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95

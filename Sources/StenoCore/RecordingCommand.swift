@@ -1,16 +1,23 @@
 import Foundation
 
 public struct RecordingCommand: Codable, Sendable {
-    public enum Action: String, Codable, Sendable { case start, status, stop, cancel }
+    public enum Action: String, Codable, Sendable { case start, status, stop, cancel, press }
+    /// What a test copy takes in place of the shortcuts and buttons, which stay with the user's steno.
+    public enum Key: String, Codable, CaseIterable, Sendable {
+        case dictation, audio, screen, microphone, download, discard, cancel, recover, retry, state, quit
+    }
     public let action: Action
     public let id: UUID?
     public let seconds: Int?
+    public let key: Key?
 
-    public init?(action: Action, id: UUID? = nil, seconds: Int? = nil) {
+    public init?(action: Action, id: UUID? = nil, seconds: Int? = nil, key: Key? = nil) {
+        guard (action == .press) == (key != nil) else { return nil }
         if let seconds, action != .start || !(1...1199).contains(seconds) { return nil }
         self.action = action
         self.id = id
         self.seconds = seconds
+        self.key = key
     }
 }
 
@@ -60,7 +67,7 @@ public struct RecordingReply: Codable, Sendable {
 
     public func handle(_ command: RecordingCommand, session: DictationSession, includeSystemAudio: Bool,
                        toggle: () -> Void, cancel: () -> Void, reply: @escaping Reply) {
-        guard RecordingCommand(action: command.action, id: command.id, seconds: command.seconds) != nil
+        guard command.action != .press, RecordingCommand(action: command.action, id: command.id, seconds: command.seconds) != nil
         else { return reply(.failure("Invalid recording request.")) }
         if command.action == .start {
             guard !active, session.state == .idle, session.recordingForRetry == nil else {

@@ -155,7 +155,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
 public struct SettingsStore: Sendable {
     public let file: URL
-    public init(file: URL = URL.applicationSupportDirectory.appending(path: "steno/settings.json")) {
+    public init(file: URL = Places.current.support.appending(path: "settings.json")) {
         self.file = file
     }
 

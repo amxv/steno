@@ -7,6 +7,9 @@ public struct ScreenSession: Equatable, Sendable {
 
     public private(set) var state = State.idle
     public private(set) var ending = Ending.clip
+    /// `off` is the user's choice for now, `noAccess` is macOS's for the whole recording.
+    public enum Microphone: Sendable { case on, off, noAccess }
+    public private(set) var microphone = Microphone.on
     public var isFilming: Bool { state == .starting || state == .recording }
     public init() {}
 
@@ -16,11 +19,26 @@ public struct ScreenSession: Equatable, Sendable {
         return true
     }
 
-    /// The recorder has its first picture.
-    public mutating func ready() -> Bool {
+    /// The recorder has its first picture. The microphone is on, if there is one.
+    public mutating func ready(hasMicrophone: Bool = true) -> Bool {
         guard state == .starting else { return false }
         state = .recording
+        microphone = hasMicrophone ? .on : .noAccess
         return true
+    }
+
+    /// Every click counts. `send` tells the recorder, before anything else because the sound goes on
+    /// meanwhile. What the user sees changes only once that worked: a microphone that shows as off while
+    /// it records would be worse than one that can't be switched. Returns what went wrong.
+    public mutating func switchMicrophone(_ send: (_ on: Bool) -> Bool) -> Problem? {
+        guard state == .recording, microphone != .noAccess else { return nil }
+        let on = microphone == .off
+        guard send(on) else {
+            return Problem(on ? "Could not switch your microphone on. It is still off."
+                              : "Could not switch your microphone off. It is still recording you.")
+        }
+        microphone = on ? .on : .off
+        return nil
     }
 
     /// The first request decides, later ones don't count.

@@ -70,10 +70,11 @@ final class AudioRecorder {
         AudioComponentInstanceDispose(unit)
     }
 
-    private let engine = AVAudioEngine()
+    private lazy var engine = AVAudioEngine()
     private let outputMute = RecordingOutputMute()
     private var sink: CaptureSink?
     private var systemAudio: SystemAudioCapture?
+    private var testMicrophone: TestMicrophone?
     private var installedTap = false
     private var configurationObserver: NSObjectProtocol?
     private var inputListener: AudioObjectPropertyListenerBlock?
@@ -86,6 +87,10 @@ final class AudioRecorder {
         let writer = try AudioFileWriter(url: file, originalURL: originalFile, audioOnly: audioOnly)
         let sink = CaptureSink(writer: writer, toggleTime: toggleTime, emit: emit)
         self.sink = sink
+        guard !Places.current.isTestCopy else {
+            testMicrophone = try TestMicrophone(file: TranscriptionPipeline.testClip()) { sink.receive($0, at: $1) }
+            return
+        }
         let listener: AudioObjectPropertyListenerBlock = { @Sendable _, _ in emit(.deviceChanged) }
         if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &inputAddress, .main, listener) == noErr {
             inputListener = listener
@@ -121,6 +126,8 @@ final class AudioRecorder {
     }
 
     func stop() throws -> RecordedAudio? {
+        testMicrophone?.stop()
+        testMicrophone = nil
         if let inputListener {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &inputAddress, .main, inputListener)
             self.inputListener = nil
@@ -131,9 +138,12 @@ final class AudioRecorder {
         }
         systemAudio?.stop()
         systemAudio = nil
-        engine.stop()
+        if installedTap {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+            installedTap = false
+        }
         outputMute.stop()
-        if installedTap { engine.inputNode.removeTap(onBus: 0); installedTap = false }
         defer { sink = nil }
         guard let recording = try sink?.finish() else { return nil }
         let bytes = (try? recording.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0

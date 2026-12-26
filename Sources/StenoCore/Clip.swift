@@ -3,7 +3,7 @@ import Foundation
 /// A screen recording: a folder with video.mp4, stills, the recorder's timeline.json and steno's
 /// notes.json. The recorder defines the first three, see https://github.com/amxv/kinescope.
 public struct Clip: Sendable {
-    public static let library = URL.moviesDirectory.appending(path: "steno", directoryHint: .isDirectory)
+    public static let library = Places.current.movies
     /// Saving keeps only this many clips in the library, the newest.
     public static let kept = 20
 
@@ -93,7 +93,7 @@ public struct Clip: Sendable {
 
     /// Copies the video for people, under a name that is still free. It appears there only once it is
     /// whole. The first use can wait for the user to answer macOS, so it never runs on the main thread.
-    @concurrent public func export(to directory: URL = .downloadsDirectory) async throws -> URL {
+    @concurrent public func export(to directory: URL = Places.current.downloads) async throws -> URL {
         let fm = FileManager.default
         let staging = directory.appending(path: ".steno-\(UUID().uuidString).mp4")
         defer { try? fm.removeItem(at: staging) }

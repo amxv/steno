@@ -79,6 +79,10 @@ final class GeneralSettingsControls: ObservableObject {
     }
 
     func setLogin(_ enabled: Bool) {
+        guard !Places.current.isTestCopy else {
+            message = "A test copy doesn't launch at login."
+            return
+        }
         let service = SMAppService.mainApp
         defer { refreshLogin() }
         do {

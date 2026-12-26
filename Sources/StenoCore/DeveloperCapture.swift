@@ -6,8 +6,8 @@ import Foundation
 /// The archive stays on this Mac. steno never uploads it.
 public struct DeveloperCapture: Sendable {
     public static let defaultsKey = "DeveloperSaveDictationAudio"
-    public static let defaultDirectory = URL.applicationSupportDirectory
-        .appending(path: "steno/developer-recordings", directoryHint: .isDirectory)
+    public static let defaultDirectory = Places.current.support
+        .appending(path: "developer-recordings", directoryHint: .isDirectory)
 
     public let directory: URL
     public init(directory: URL = Self.defaultDirectory) { self.directory = directory }
