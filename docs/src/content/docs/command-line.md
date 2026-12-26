@@ -9,7 +9,7 @@ category: Reference
 
 ## The steno command
 
-`steno` in `~/.local/bin` is a small script that runs `/Applications/steno.app/Contents/MacOS/steno`. The installer and `just install` write it with `steno --install-command`, which never replaces a `steno` it didn't write and says so when `~/.local/bin` isn't on your PATH. Run without arguments, it prints the help instead of starting the app.
+`steno` in `~/.local/bin` is a small script that runs `~/Applications/steno.app/Contents/MacOS/steno`. The installer and `just install` write it with `steno --install-command`, which never replaces a `steno` it didn't write and says so when `~/.local/bin` isn't on your PATH. Run without arguments, it prints the help instead of starting the app.
 
 ## Dictations
 

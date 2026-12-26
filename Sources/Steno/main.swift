@@ -64,16 +64,18 @@ if args == ["--install-command"] {
 
 func runApp(startupCheck: Bool) throws {
     try Places.current.prepare()
-    let lock: SingleInstanceLock
+    var lock: SingleInstanceLock?
     do { lock = try SingleInstanceLock() }
     catch SingleInstanceLock.Failure.alreadyRunning {
         if startupCheck { fail("Another steno instance holds the lock") }
         return
     }
+    let move = startupCheck ? (done: false, problem: nil) : try HandOver.run(releasing: &lock)
+    if move.done { return }
     if !Places.current.isTestCopy { RecordingFolder.removeSharedFolder() }
     let model = try AppModel()
     let app = NSApplication.shared
-    let delegate = try AppDelegate(startupCheck: startupCheck, model: model)
+    let delegate = try AppDelegate(startupCheck: startupCheck, model: model, moveProblem: move.problem)
     app.setActivationPolicy(.accessory)
     app.delegate = delegate
     withExtendedLifetime((lock, delegate)) { app.run() }

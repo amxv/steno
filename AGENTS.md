@@ -10,7 +10,7 @@ The user reports a wrong transcript. Find the dictation, decide which stage got 
 
 Developer capture must be on. Check with `defaults read com.amxv.steno DeveloperSaveDictationAudio` (prints `1`). If it is off, ask the user before turning it on: run `defaults write com.amxv.steno DeveloperSaveDictationAudio -bool true`, then quit and reopen steno. Only dictations made while it is on are captured, and only the 10 newest captures are kept, each for at most 12 hours.
 
-The `steno` command runs the installed app's binary without the GUI. `steno help` lists every command, `steno help <command>` gives its options and examples, and `steno help triage` summarizes this loop. `just install` and the website installer put the command in `~/.local/bin`; if your shell can't find it, run `/Applications/steno.app/Contents/MacOS/steno --install-command`, or call that binary directly.
+The `steno` command runs the installed app's binary without the GUI. `steno help` lists every command, `steno help <command>` gives its options and examples, and `steno help triage` summarizes this loop. `just install` and the website installer put the command in `~/.local/bin`; if your shell can't find it, run `~/Applications/steno.app/Contents/MacOS/steno --install-command`, or call that binary directly.
 
 ```sh
 steno captures list                 # newest first: id, time, app, length, cleanup and delivery outcome, text
@@ -93,7 +93,7 @@ All committed cases must pass. Report the private results before and after. Add 
 
 ### 4. Reinstall
 
-Run `swift test` and `just build`, then `just install`. It builds the checkout, replaces `/Applications/steno.app`, quits steno, waits for the old process to exit and opens the new build. Confirm with `steno --version`. A dictation in progress is lost, so check the user isn't dictating. If an older install is still in `~/.local/bin`, `just install` removes it and points the update job at `/Applications`.
+Run `swift test` and `just build`, then `just install`. It builds the checkout, replaces `~/Applications/steno.app`, quits steno, waits for the old process to exit and opens the new build. Confirm with `steno --version`. A dictation in progress is lost, so check the user isn't dictating. An install in `/Applications` or `~/.local/bin` from before 0.6.1 moves to `~/Applications` with it.
 
 ## Run a test copy
 
@@ -117,13 +117,23 @@ A build is the user's steno only with the bundle identifier `com.amxv.steno`. Ev
 - never opens the Keychain, launches at login, asks for a permission or comes to the front, and shows **test** in the menu bar.
 - shows its indicator above the user's.
 
-`just test-copies` works two of them at once and checks that they leave each other and the user's steno alone. Run it after you change anything two copies could share, and send every new file or shared resource through `Places`.
+`just test-copies` works two of them at once and checks that they leave each other and the user's steno alone. It also opens one at a stand-in for the old place and checks that it moves. Run it after you change anything two copies could share, and send every new file or shared resource through `Places`.
 
 The shortcut, pasting, the microphone, system audio, muting and macOS permissions can only be tried in the installed app. Ask the user first. `.build/steno.app` from `just build` has the user's identifier: use it for commands, never launch it as an app. Don't stop a copy with `pkill steno`, which also ends the user's.
 
 ## Update the running app
 
-After landing changes on main, run `just install` from the main checkout so the user runs them. It is the only step: it builds, installs to `/Applications/steno.app` and relaunches steno. It fails with a message if `/Applications` isn't writable or the new build doesn't start.
+After landing changes on main, run `just install` from the main checkout so the user runs them. It is the only step: it builds, installs to `~/Applications/steno.app` and relaunches steno. It fails with a message if `~/Applications` isn't writable, something else is at that path or the new build doesn't start.
+
+## The move to ~/Applications
+
+steno lived in `/Applications` up to 0.6.0 and in `~/.local/bin` before 0.3. `docs/public/install.sh` ships in the app as its updater, and its move (`adopt` and `settle`) is the only code that knows those places, with `Sources/StenoCore/MoveHome.swift`, which decides when the app asks for it with `install.sh --move`. The daily update does the same with steno closed.
+
+- One atomic swap puts the bundle in the new place and a link in the old one, so there is a working steno at every moment and the Dock and the login item can follow the folder. Where a swap isn't possible, it copies first.
+- The link stays while a steno still runs from the old path or launchd still has the job loaded from there. It also marks the move as unfinished: every step can be repeated, and the next run finishes it.
+- A bundle from 0.6.0 or earlier is replaced and never moved, because its own updater only works at the old place. For the same reason the installer refuses such a release, so publish a release before its installer reaches the website.
+
+To run the move on anything but the user's install, set both `HOME` and `STENO_APPLICATIONS_DIR` to temporary folders, as the tests do. `HOME` alone is not enough: the script would take the real `/Applications/steno.app`. A test copy never moves unless both are set.
 
 ## Change the screen recorder
 

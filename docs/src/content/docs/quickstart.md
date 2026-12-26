@@ -7,7 +7,7 @@ category: Start
 
 ## Install
 
-You need an Apple silicon Mac with macOS 26 or later and an administrator account. In Terminal, run:
+You need an Apple silicon Mac with macOS 26 or later. In Terminal, run:
 
 ```sh
 curl -fsSL https://steno.ashray.xyz/install.sh | /bin/bash

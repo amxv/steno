@@ -14,7 +14,7 @@ steno help           # every command, grouped by what it's for
 steno help triage    # how to find and fix a wrong transcript, step by step
 ```
 
-If your shell can't find `steno`, add `~/.local/bin` to your PATH, or run `/Applications/steno.app/Contents/MacOS/steno --install-command` to add it to an existing install.
+If your shell can't find `steno`, add `~/.local/bin` to your PATH, or run `~/Applications/steno.app/Contents/MacOS/steno --install-command` to add it to an existing install.
 
 ## Ask an agent to fix a transcript
 

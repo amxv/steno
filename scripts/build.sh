@@ -7,12 +7,10 @@ identifier=${2:-com.amxv.steno}
 [[ "$(basename "$output")" == "steno.app" ]] || { echo "Expected an output path ending in steno.app" >&2; exit 2; }
 mkdir -p "$(dirname "$output")"
 parent=$(cd "$(dirname "$output")" && pwd -P)
-for installed in "${STENO_APPLICATIONS_DIR:-/Applications}" "$HOME/.local/bin"; do
-    if [[ -d "$installed" && "$parent" -ef "$installed" ]]; then
-        echo "Use just install to replace the installed application" >&2
-        exit 2
-    fi
-done
+if [[ "$parent" -ef "$HOME/Applications" ]]; then
+    echo "Use just install to replace the installed application" >&2
+    exit 2
+fi
 stage=$(mktemp -d "$parent/.steno-build.XXXXXX")
 trap '/bin/rm -R "$stage"' EXIT
 trap 'exit 1' INT HUP TERM

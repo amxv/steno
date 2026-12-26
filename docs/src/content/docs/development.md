@@ -13,10 +13,10 @@ You need Xcode 26 with Swift 6.2 and `just` (`brew install just`).
 just setup-signing     # once: a local signing identity in a dedicated keychain
 just build             # the signed app at .build/steno.app
 swift test             # the unit suite
-just install           # build, replace /Applications/steno.app, add the steno command, relaunch
+just install           # build, replace ~/Applications/steno.app, add the steno command, relaunch
 ```
 
-`just install` quits the running steno, so a dictation in progress is lost. `just install-no-launch` installs without opening it. To try a change without touching the steno you use, run `just test-app` and start `.build/test/steno.app/Contents/MacOS/steno`. Any build whose bundle identifier isn't `com.amxv.steno` is a test copy: it keeps its files beside the app, listens to a test recording instead of the microphone, and has no shortcut. `steno help press` shows how to work it, and [`AGENTS.md`](https://github.com/amxv/steno/blob/main/AGENTS.md) what it leaves alone. `just test-copies` runs two at once and checks that they don't disturb each other or your steno.
+`just install` quits the running steno, so a dictation in progress is lost. `just install-no-launch` installs without opening it. To try a change without touching the steno you use, run `just test-app` and start `.build/test/steno.app/Contents/MacOS/steno`. Any build whose bundle identifier isn't `com.amxv.steno` is a test copy: it keeps its files beside the app, listens to a test recording instead of the microphone, and has no shortcut. `steno help press` shows how to work it, and [`AGENTS.md`](https://github.com/amxv/steno/blob/main/AGENTS.md) what it leaves alone. `just test-copies` runs two at once and checks that they don't disturb each other or your steno, and that a copy opened at the old place moves.
 
 ## The screen recorder
 
@@ -26,7 +26,7 @@ To try a kine you built yourself, run `STENO_KINE=/path/to/kine just install`. `
 
 ## Release
 
-On Apple silicon, with the same signing keychain as the previous release, run `just release`. The ZIP and its SHA-256 file are in `.build/release/`. Tag the GitHub release with the app's version prefixed by `v`. After `just release`, `python3 Tests/Installer/release_install.py` runs the website installer against that build in a temporary home and Applications folder.
+On Apple silicon, with the same signing keychain as the previous release, run `just release`. The ZIP and its SHA-256 file are in `.build/release/`. Tag the GitHub release with the app's version prefixed by `v`. After `just release`, `python3 Tests/Installer/release_install.py` runs the website installer, `just install` and the move from `/Applications` against that build. It uses a temporary home and starts from the published 0.6.0, which it downloads once with `gh`. It takes about 15 minutes, most of it for stopping the move before every command it runs.
 
 ## Cleanup corpus
 

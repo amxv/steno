@@ -11,13 +11,15 @@ category: Operations
 steno --check
 ```
 
-It reports the signature, Accessibility, Microphone and Screen Recording, the fn key setting, the shortcut and whether each provider has a key. Run from Terminal, permissions can show Terminal's grants rather than steno's; **Settings → Permissions** in the app shows steno's own. If `steno` isn't found, use `/Applications/steno.app/Contents/MacOS/steno`.
+It reports the signature, Accessibility, Microphone and Screen Recording, the fn key setting, the shortcut and whether each provider has a key. Run from Terminal, permissions can show Terminal's grants rather than steno's; **Settings → Permissions** in the app shows steno's own. If `steno` isn't found, use `~/Applications/steno.app/Contents/MacOS/steno`.
 
 ## Install and permissions
 
 **A message says steno isn't allowed to do something.** Click **Open Settings** on it, turn steno on in the list, and try again. steno explains a missing microphone or Accessibility permission once each time it runs, so you can leave one off on purpose. After that it only mentions it. Screen Recording and system audio work only after you reopen steno. A screen recording that couldn't be saved to Downloads is still in `~/Movies/steno`, and **Copy Last Video** in the menu copies it.
 
-**The installer can't write to /Applications.** Run it from an administrator account.
+**A message says something else is at ~/Applications/steno.app.** That app or folder isn't steno, so steno left it alone. Move or rename it, then open steno or run the installer again.
+
+**A message says an old copy can't be removed.** steno works from `~/Applications`. Delete the copy it names in Finder, with an administrator's password if macOS asks for one.
 
 **An update fails with "Operation not permitted".** Allow your terminal in System Settings → Privacy & Security → App Management, reopen it and run the installer again.
 
@@ -48,7 +50,7 @@ steno --probe-focus --delay 3
 ## Slow transcription
 
 ```sh
-steno --transcribe-file /Applications/steno.app/Contents/Resources/transcription-test.m4a --probe-lead 5
+steno --transcribe-file ~/Applications/steno.app/Contents/Resources/transcription-test.m4a --probe-lead 5
 ```
 
 This transcribes the bundled clip with your providers and prints which model answered and how long each stage took. Run it again without `--probe-lead 5` to compare a cold request. If neither model answers, check your network, model IDs and keys. After a failed dictation, choose **Retry Last Recording** before you record again.

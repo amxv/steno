@@ -32,6 +32,10 @@ public struct Places: Sendable {
     public var movies: URL { place("movies", or: .moviesDirectory.appending(path: "steno", directoryHint: .isDirectory)) }
     public var music: URL { place("music", or: .musicDirectory.appending(path: "steno", directoryHint: .isDirectory)) }
     public var downloads: URL { place("downloads", or: .downloadsDirectory) }
+    /// Where the user's steno is installed. Nil for a test copy, which runs from wherever it was built.
+    public var installedApp: URL? {
+        isTestCopy ? nil : .homeDirectory.appending(path: "Applications/steno.app", directoryHint: .isDirectory)
+    }
     /// One running copy for each set of places.
     public var lock: URL { testFolder?.appending(path: "steno.lock") ?? URL(filePath: "/tmp/steno-\(getuid()).lock") }
     /// Always in the user's temporary folder, because a socket's path may only be 103 bytes long.

@@ -23,7 +23,7 @@ Then follow the [quickstart](https://steno.ashray.xyz/docs/quickstart) to grant 
 
 ```sh
 just setup-signing && just build && swift test
-just install   # install the build to /Applications and relaunch
+just install   # install the build to ~/Applications and relaunch
 ```
 
 [Development](https://steno.ashray.xyz/docs/development) covers releases and the live cleanup corpus. Agents working on this repository start with [`AGENTS.md`](AGENTS.md).

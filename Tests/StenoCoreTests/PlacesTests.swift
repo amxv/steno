@@ -39,10 +39,11 @@ private func temporary() throws -> URL {
 }
 
 @Test func theInstalledAppKeepsEveryPlaceItHad() {
-    let bundle = URL(filePath: "/Applications/steno.app", directoryHint: .isDirectory)
+    let bundle = URL.homeDirectory.appending(path: "Applications/steno.app", directoryHint: .isDirectory)
     let places = Places(bundleID: "com.amxv.steno", bundle: bundle)
     #expect(!places.isTestCopy && places.tag == nil)
     let home = URL.homeDirectory.path
+    #expect(places.installedApp?.path == "\(home)/Applications/steno.app")
     #expect(places.support.path == "\(home)/Library/Application Support/steno")
     #expect(places.movies.path == "\(home)/Movies/steno")
     #expect(places.music.path == "\(home)/Music/steno")
@@ -58,7 +59,7 @@ func anyOtherBuildSharesNothingWithTheInstalledApp(id: String?) {
     }
     let bundle = URL(filePath: "/tmp/checkout/.build/test/steno.app", directoryHint: .isDirectory)
     let users = Places(bundleID: Places.installedID, bundle: bundle), test = Places(bundleID: id, bundle: bundle)
-    #expect(test.isTestCopy)
+    #expect(test.isTestCopy && test.installedApp == nil)
     #expect(Set(all(test)).isDisjoint(with: all(users)))
     #expect(all(test).dropLast().allSatisfy { $0.hasPrefix("/tmp/checkout/.build/test/steno-test-data/") })
 

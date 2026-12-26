@@ -71,11 +71,22 @@ final class GeneralSettingsControls: ObservableObject {
         if status != loginStatus { loginStatus = status }
     }
 
-    /// A login item can drop when the bundle moves, as from ~/.local/bin to /Applications. Register
-    /// it again if the user turned launch at login on and macOS no longer lists it. A build that runs
-    /// from its checkout must not take the installed app's place.
+    /// Where steno was when it last registered its login item.
+    private static let loginPlace = "LoginItemPlace"
+
+    /// A login item can drop or point nowhere after the bundle moved. If the user turned launch at login on,
+    /// register it once from each place steno is installed. After that, one removed in System Settings stays
+    /// removed. A build that runs from its checkout must not take the installed app's place.
     func restoreLogin() {
-        if Bundle.main.bundlePath.hasPrefix("/Applications/"), app.settings.launchAtLogin, SMAppService.mainApp.status == .notRegistered { setLogin(true) }
+        let place = Bundle.main.bundlePath, service = SMAppService.mainApp
+        guard place == Places.current.installedApp?.path, app.settings.launchAtLogin, service.status != .requiresApproval,
+              UserDefaults.standard.string(forKey: Self.loginPlace) != place else { return }
+        do { try service.register() } catch {
+            // Registering what is registered is an error too.
+            guard service.status == .enabled else { return message = error.localizedDescription }
+        }
+        UserDefaults.standard.set(place, forKey: Self.loginPlace)
+        refreshLogin()
     }
 
     func setLogin(_ enabled: Bool) {
@@ -88,6 +99,7 @@ final class GeneralSettingsControls: ObservableObject {
         do {
             if enabled, service.status != .enabled, service.status != .requiresApproval {
                 try service.register()
+                UserDefaults.standard.set(Bundle.main.bundlePath, forKey: Self.loginPlace)
             } else if !enabled, service.status != .notRegistered {
                 try service.unregister()
             }

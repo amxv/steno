@@ -8,6 +8,8 @@ let stenoVersion = "0.6.0"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let startupCheck: Bool
+    /// Why steno still runs from the place it should have moved from.
+    private let moveProblem: String?
     private let model: AppModel
     private let dictation: DictationController
     private let screen: ScreenRecorder
@@ -36,8 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var creditsMenu: ConsoleCreditsMenu?
     private lazy var addWordWindow = AddWordWindow(app: model)
 
-    init(startupCheck: Bool, model: AppModel) throws {
+    init(startupCheck: Bool, model: AppModel, moveProblem: String?) throws {
         self.startupCheck = startupCheck
+        self.moveProblem = moveProblem
         self.model = model
         generalControls = GeneralSettingsControls(app: model)
         usage = UsageRecorder(folder: model.store.file.deletingLastPathComponent())
@@ -80,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         generalControls.restoreLogin()
+        HandOver.finish()
+        if let moveProblem { DispatchQueue.main.async { HandOver.show(moveProblem) } }
         do {
             recordingServer = try RecordingServer { [weak self] command, reply in
                 guard let self else { return reply(.failure("steno is quitting.")) }

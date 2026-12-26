@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the current checkout, install it to /Applications/steno.app, and quit and reopen steno.
+# Build the current checkout, install it to ~/Applications/steno.app, and quit and reopen steno.
 set -euo pipefail
 launch=true
 case "$#:${1:-}" in
@@ -9,33 +9,23 @@ case "$#:${1:-}" in
 esac
 [[ "${STENO_CODESIGN_IDENTITY:-}" != "-" ]] || { echo "Installation requires the steno identity" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/.." && pwd)
-# Tests point STENO_APPLICATIONS_DIR at a temporary folder.
-directory=${STENO_APPLICATIONS_DIR:-/Applications}
+directory="$HOME/Applications"
 app="$directory/steno.app"
-helper="$app/Contents/Resources/install.sh"
-# Installs before steno moved to /Applications live here.
-legacy="$HOME/.local/bin/steno.app"
-legacy_helper="$legacy/Contents/Resources/install.sh"
-label=com.amxv.steno.update
-domain="gui/$(id -u)"
-plist="$HOME/Library/LaunchAgents/$label.plist"
-[[ -d "$directory" ]] || { echo "$directory does not exist" >&2; exit 1; }
-[[ -w "$directory" ]] || {
-    echo "steno installs to $directory, which your account cannot write to. Use an administrator account." >&2
-    exit 1
-}
+mkdir -p "$directory" 2>/dev/null || true
+[[ -d "$directory" && -w "$directory" ]] || { echo "Cannot write to $directory" >&2; exit 1; }
 exec 8>"$(getconf DARWIN_USER_TEMP_DIR)com.amxv.steno.install.lock"
 /usr/bin/lockf 8
 stage=$(mktemp -d "$directory/.steno-install.XXXXXX")
 backup="$stage/previous.app"
-was_running=false
 replacing=false
 
+# A steno opened at a place it has since moved from counts too: a link there leads to $app.
 running_pids() {
-    ps -axww -o uid= -o pid= -o comm= |
-        awk -v uid="$(id -u)" -v a="$app/Contents/MacOS/steno" -v b="$legacy/Contents/MacOS/steno" '
-            $1 == uid { pid=$2; sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, ""); if ($0 == a || $0 == b) print pid }
-        '
+    local uid pid path
+    while read -r uid pid path; do
+        [[ "$uid" == "$UID" && "$path" == */steno.app/Contents/MacOS/steno ]] || continue
+        if [[ "$path" -ef "$app/Contents/MacOS/steno" ]]; then echo "$pid"; fi
+    done < <(ps -axww -o uid= -o pid= -o comm=)
 }
 
 # LaunchServices can still list a process that just exited, and open then fails with error -600.
@@ -66,19 +56,31 @@ cleanup() {
             if [[ -e "$app" ]]; then /bin/rm -R "$app"; fi
             mv "$backup" "$app" || { echo "Recover the previous bundle from $backup" >&2; exit 1; }
         fi
-        if "$launch" && "$was_running" && [[ -d "$app" ]]; then launch_app || true; fi
     fi
     /bin/rm -Rf "$stage"
     exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+if [[ -e "$app" || -L "$app" ]] && [[ -L "$app" ||
+    "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" != com.amxv.steno ]]; then
+    echo "Something else is at $app. Move or rename it and try again." >&2
+    exit 1
+fi
 "$root/scripts/build.sh" "$stage/steno.app"
 
-pids=$(running_pids)
 replacing=true
+if [[ -e "$app" ]]; then mv "$app" "$backup"; fi
+mv "$stage/steno.app" "$app"
+# From here on the new build is the installed one, whatever happens to the old copy.
+replacing=false
+echo "Installed $app"
+exec 8>&-
+# Moves an install from where earlier versions put it, with its update job and its command.
+/bin/bash "$app/Contents/Resources/install.sh" --move || echo "Could not finish moving steno to $directory" >&2
+
+pids=$(running_pids)
 if [[ -n "$pids" ]]; then
-    was_running=true
     for signal in TERM KILL; do
         for pid in $pids; do kill -"$signal" "$pid" 2>/dev/null || true; done
         for _ in {1..40}; do
@@ -89,27 +91,6 @@ if [[ -n "$pids" ]]; then
     done
     [[ -z "$pids" ]] || { echo "Could not stop the installed steno" >&2; exit 1; }
 fi
-if [[ -e "$app" ]]; then mv "$app" "$backup"; fi
-mv "$stage/steno.app" "$app"
-replacing=false
-
-# Move an install from ~/.local/bin: point the update job at /Applications, then delete the old bundle.
-if [[ -f "$plist" && "$(plutil -extract ProgramArguments.1 raw "$plist" 2>/dev/null)" == "$legacy_helper" ]]; then
-    # plutil -replace inserts at an array index, so remove the old path first.
-    plutil -remove ProgramArguments.1 "$plist"
-    plutil -insert ProgramArguments.1 -string "$helper" "$plist"
-    if launchctl print "$domain/$label" >/dev/null 2>&1; then
-        launchctl bootout "$domain/$label"
-        launchctl bootstrap "$domain" "$plist"
-    fi
-fi
-if [[ -L "$legacy" && "$(readlink "$legacy")" == "$app" ]]; then
-    /bin/rm "$legacy"
-elif [[ -d "$legacy" && "$(plutil -extract CFBundleIdentifier raw "$legacy/Contents/Info.plist" 2>/dev/null)" == com.amxv.steno ]]; then
-    /bin/rm -R "$legacy"
-    echo "Removed the previous install at $legacy"
-fi
-echo "Installed $app"
 "$app/Contents/MacOS/steno" --install-command || echo "Could not install the steno command" >&2
 if "$launch"; then
     launch_app
