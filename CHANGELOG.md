@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.2](https://github.com/amxv/steno/releases/tag/v0.6.2) - 2026-12-26
+
+### Fixed
+
+- **Dictation no longer goes silent when steno updates while it is open.** macOS stopped giving the open steno any sound until you reopened it.
+
+### Changed
+
+- From this version on, steno restarts into an update by itself once you're not using it. It never interrupts a dictation or a recording.
+- If steno is open while it updates from 0.6.1 or earlier, reopen it once to start using the new version.
+
 ## [0.6.1](https://github.com/amxv/steno/releases/tag/v0.6.1) - 2026-12-26
 
 ### Changed
