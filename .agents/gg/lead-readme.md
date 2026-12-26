@@ -13,3 +13,7 @@ The user will report transcript errors ("look at the latest transcript", "these 
 4. After the fix lands on `main`, reinstall the user's running app (`just install`) so the improvement is live immediately. Do not cut a GitHub release unless the user asks.
 
 Dictionary additions the user requests (or that a triage clearly calls for) may be applied directly with the CLI; no code change or integration round needed.
+
+## The user's steno always works (user decision, 2026-12-26)
+
+The user must be able to use their installed steno reliably at any time, also while agents work on steno. Agents try the app only with a test copy, as described under "Run a test copy" in AGENTS.md. Say so in every steno implementation prompt. Before `just install`, check that no dictation or screen recording is in progress.

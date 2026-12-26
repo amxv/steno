@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/amxv/steno/releases/tag/v0.6.0) - 2026-12-26
+
+### Added
+
+- **Buttons on the screen recording indicator**, next to the time: stop, save to Downloads and discard. The down arrow stops and saves the video as an MP4 in your Downloads folder. The text goes to your clipboard and isn't pasted.
+- **Switch your microphone off and on during a screen recording** with the microphone button on the indicator. While it is off, your voice is in neither the video nor the text. System audio and the picture go on.
+- **Recover a dictation you cancelled by mistake.** For 30 seconds after you press Esc, the menu shows **Recover Cancelled Dictation**. steno transcribes and cleans it up as usual, copies the text and adds it to Recent. Until then the recording is held in memory only.
+- Messages about a missing permission have an **Open Settings** button that opens the right page of System Settings.
+
+### Changed
+
+- steno now says so when a screen recording has no microphone access, and when it can't paste because Accessibility is off. Your recording and text are kept as before.
+- The timeline of a screen recording has fewer false flickers. Pressed buttons and rows that light up under the pointer are listed on their own, and fast scrolling and typing are no longer reported as flickers.
+- A timeline now says where so much of the screen moved that a flicker could have gone unseen.
+
+### Fixed
+
+- Starting a second copy of steno, such as a build from source, no longer deletes a dictation in progress in the first.
+- A click in a screen recording is kept when its app is too busy to name it.
+- Your voice in a screen recording stays in sync when a busy Mac loses a moment of microphone sound.
+
 ## [0.5.1](https://github.com/amxv/steno/releases/tag/v0.5.1) - 2026-12-23
 
 ### Fixed
